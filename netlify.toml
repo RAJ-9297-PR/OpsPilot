@@ -1,0 +1,12 @@
+# OpsPilot — Netlify deployment config
+# Vite builds to /dist by default
+[build]
+  command   = "npm run build"
+  publish   = "dist"
+
+# SPA routing — redirect all paths to index.html
+# (React Router handles the routing client-side)
+[[redirects]]
+  from   = "/*"
+  to     = "/index.html"
+  status = 200

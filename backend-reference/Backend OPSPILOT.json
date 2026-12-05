@@ -1,0 +1,4144 @@
+{
+  "name": "data layer",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "operations",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -432
+      ],
+      "id": "28dbc50f-376d-4098-8ae8-827ec4e283f0",
+      "name": "Webhook",
+      "webhookId": "c64772cb-3731-4c81-9e92-0947a1310808"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        6464,
+        -576
+      ],
+      "id": "987078a1-c8a6-4cc3-b0b3-f793a6b55425",
+      "name": "Respond to Webhook",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1968,
+        -704
+      ],
+      "id": "93c793b2-fcc7-4b38-b296-caa658ddb0f0",
+      "name": "Wait",
+      "webhookId": "1624172b-7768-4e91-b31c-1cde2615a0ec"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:11434/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n{\n  \"model\": \"qwen3:4b\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an operations decision engine. Analyze the provided business metrics and identify the most likely operational bottleneck. Return ONLY valid JSON. Do not repeat the input data. Do not add explanations outside the JSON.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Analyze these operational metrics and anomalies:\\n\" + JSON.stringify($json)\n    }\n  ],\n  \"stream\": false,\n  \"think\": false,\n  \"format\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"bottleneck\": {\n        \"type\": \"string\"\n      },\n      \"severity\": {\n        \"type\": \"string\",\n        \"enum\": [\"Low\", \"Medium\", \"High\", \"Critical\"]\n      },\n      \"root_cause\": {\n        \"type\": \"string\"\n      },\n      \"business_impact\": {\n        \"type\": \"string\"\n      },\n      \"recommended_action\": {\n        \"type\": \"string\"\n      },\n      \"confidence\": {\n        \"type\": \"number\"\n      }\n    },\n    \"required\": [\n      \"bottleneck\",\n      \"severity\",\n      \"root_cause\",\n      \"business_impact\",\n      \"recommended_action\",\n      \"confidence\"\n    ]\n  }\n}\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        -432
+      ],
+      "id": "19182e70-7987-47ba-b131-9a7f71b548e0",
+      "name": "HTTP Request for my ollama AI"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the business data received by the Webhook\nconst data = $json.body;\n\n// ---------- KPI CALCULATIONS ----------\n\n// Percentage change in orders\nconst orderGrowthPercent =\n  ((data.orders_today - data.orders_yesterday) / data.orders_yesterday) * 100;\n\n// Percentage increase in processing time\nconst processingTimeIncreasePercent =\n  ((data.avg_processing_time - data.normal_processing_time) /\n    data.normal_processing_time) * 100;\n\n// ---------- ANOMALY DETECTION ----------\n\n// We consider processing time abnormal if it is\n// more than 20% above the normal processing time.\nconst processingTimeAnomaly =\n  processingTimeIncreasePercent > 20;\n\n// Complaints are considered abnormal if they increased\n// by more than 15%.\nconst complaintAnomaly =\n  data.customer_complaints_change_percent > 15;\n\n// Inventory is considered at risk below 90% availability.\nconst inventoryRisk =\n  data.inventory_shortage_percent > 10;\n\n// Staff availability is considered a risk below 85%.\nconst staffingRisk =\n  data.staff_availability_percent < 85;\n\n// ---------- OVERALL SEVERITY ----------\n\nlet severity = \"Low\";\n\nconst riskCount = [\n  processingTimeAnomaly,\n  complaintAnomaly,\n  inventoryRisk,\n  staffingRisk\n].filter(Boolean).length;\n\nif (riskCount >= 3) {\n  severity = \"High\";\n} else if (riskCount >= 1) {\n  severity = \"Medium\";\n}\n\n// ---------- RETURN ANALYTICAL DATA ----------\n\nreturn {\n  json: {\n    raw_metrics: {\n      orders_today: data.orders_today,\n      orders_yesterday: data.orders_yesterday,\n      avg_processing_time: data.avg_processing_time,\n      normal_processing_time: data.normal_processing_time,\n      inventory_shortage_percent: data.inventory_shortage_percent,\n      staff_availability_percent: data.staff_availability_percent,\n      customer_complaints_change_percent:\n        data.customer_complaints_change_percent\n    },\n\n    calculated_kpis: {\n      order_growth_percent: Number(orderGrowthPercent.toFixed(2)),\n      processing_time_increase_percent:\n        Number(processingTimeIncreasePercent.toFixed(2))\n    },\n\n    anomalies: {\n      processing_time_anomaly: processingTimeAnomaly,\n      complaint_anomaly: complaintAnomaly,\n      inventory_risk: inventoryRisk,\n      staffing_risk: staffingRisk\n    },\n\n    decision_context: {\n      risk_count: riskCount,\n      severity: severity\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -432
+      ],
+      "id": "eb49ee27-6bea-4ac6-a067-6b803ea93c39",
+      "name": "code for kpi and calc."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the AI-generated JSON string\nconst aiResponse = $json.message.content;\n\n// Convert the JSON string into a real JavaScript object\nconst decision = JSON.parse(aiResponse);\n\n// Return the structured decision\nreturn {\n  json: decision\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -432
+      ],
+      "id": "02f7f7cd-c7e7-436b-80d1-8144d16e04c2",
+      "name": "AI string to json obj "
+    },
+    {
+      "parameters": {
+        "jsCode": "const approval = $json.query?.approval;\n\nreturn {\n  json: {\n    ...$json,\n    approval: approval,\n    approval_status: approval === \"approved\"\n      ? \"APPROVED\"\n      : \"REJECTED\"\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2192,
+        -704
+      ],
+      "id": "05a6cdeb-b396-4ce1-8e5a-244807b221f8",
+      "name": "Approval request "
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "200417bc-6325-4e7e-b091-1f29743ec74a",
+              "leftValue": "={{ $json.approval_status }}",
+              "rightValue": "APPROVED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2432,
+        -704
+      ],
+      "id": "ec133eb0-456f-4891-8df0-5bc8c29a663e",
+      "name": "got approval ??"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the original AI decision\nconst decision = $('RIsk and human intervention analyzer').first().json;\n\n// Get the original case ID generated near the beginning\nconst caseData = $('adding exe id & case id').first().json;\n\n// Generate execution metadata\nconst executionId = $execution.id;\nconst workflowId = $workflow.id;\nconst executedAt = new Date().toISOString();\n\n// Return the final approved execution record\nreturn {\n  json: {\n    ...decision,\n\n    // Identifiers\n    case_id: caseData.case_id,\n    execution_id: executionId,\n    workflow_id: workflowId,\n\n    // Approval and execution status\n    approval_status: \"APPROVED\",\n    execution_status: \"EXECUTED\",\n\n    // Timestamps\n    executed_at: executedAt,\n    created_at: caseData.created_at || executedAt,\n    updated_at: executedAt\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3168,
+        -720
+      ],
+      "id": "2a24b574-7bf2-4d30-9301-d212e8813242",
+      "name": "approved then now executed"
+    },
+    {
+      "parameters": {
+        "jsCode": "const decision = $('RIsk and human intervention analyzer').first().json;\nconst caseData = $('adding exe id & case id').first().json;\nconst now = new Date().toISOString();\nconst reason = $json.query?.reason || $json.body?.rejection_reason || 'Rejected by operator';\n\nreturn {\n  json: {\n    ...decision,\n    case_id: caseData.case_id,\n    execution_id: $execution.id,\n    approval_status: \"REJECTED\",\n    execution_status: \"REJECTED\",\n    action_status: \"CANCELLED\",\n    executed_at: now,\n    rejection_reason: reason,\n    audit_id: `AUD-${$execution.id}-${Date.now()}`,\n    event_type: \"APPROVAL\",\n    event_status: \"REJECTED\",\n    description: `Human rejected the recommended action (${reason}): ${decision.recommended_action}`,\n    timestamp: now,\n    execution: {\n      status: \"REJECTED\",\n      action: decision.recommended_action,\n      rejected_at: now,\n      reason\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2656,
+        -592
+      ],
+      "id": "48b7b912-c201-467c-94b1-5ccbcfb967f3",
+      "name": "rejected so not executed"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "A7FbIqNQIwiifI2w",
+          "mode": "list",
+          "cachedResultName": "operations_decisions",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/A7FbIqNQIwiifI2w"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Confidence": "={{ $('RIsk and human intervention analyzer').item.json.confidence }}",
+            "case_id": "={{ $json.case_id }}",
+            "Bottleneck": "={{ $('RIsk and human intervention analyzer').item.json.bottleneck }}",
+            "severity": "={{ $('RIsk and human intervention analyzer').item.json.severity }}",
+            "Root_cause": "={{ $('RIsk and human intervention analyzer').item.json.root_cause }}",
+            "Business_impact": "={{ $('RIsk and human intervention analyzer').item.json.business_impact }}",
+            "action_risk": "={{ $('RIsk and human intervention analyzer').item.json.governance.action_risk }}",
+            "risk_level": "={{ $('RIsk and human intervention analyzer').item.json.governance.action_risk }}",
+            "recommended_action": "={{ $('RIsk and human intervention analyzer').item.json.recommended_action }}",
+            "Approval_status": "={{ $json.approval_status }}",
+            "executed_at": "={{ $json.executed_at }}",
+            "Execution_statud": "={{ $json.execution_status }}",
+            "Execution_id": "={{ $json.execution_id }}",
+            "action_id": "={{ $json.action_id }}",
+            "action_type": "={{ $json.action_type }}",
+            "action_status": "={{ $json.action_status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_id",
+              "displayName": "Execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Bottleneck",
+              "displayName": "Bottleneck",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Root_cause",
+              "displayName": "Root_cause",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Business_impact",
+              "displayName": "Business_impact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "risk_level",
+              "displayName": "risk_level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_risk",
+              "displayName": "action_risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approval_status",
+              "displayName": "Approval_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_statud",
+              "displayName": "Execution_statud",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_id",
+              "displayName": "action_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_type",
+              "displayName": "action_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_status",
+              "displayName": "action_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "operation": "upsert",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "case_id",
+              "keyValue": "={{ $json.case_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        6064,
+        -416
+      ],
+      "id": "28347566-427c-4ff9-9980-afc950af94f8",
+      "name": "add executions to database"
+    },
+    {
+      "parameters": {
+        "content": "## data layer part one done\n",
+        "height": 80,
+        "color": "#9C8B4F"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        16,
+        -528
+      ],
+      "id": "bb707f23-ad49-4387-949d-e76e8650ecbe",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "74ccee61-fb6d-47ba-a89a-9b1be1e2efeb",
+              "leftValue": "={{ $('RIsk and human intervention analyzer').item.json.governance.human_approval_required }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": "=",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1840,
+        -432
+      ],
+      "id": "2c9d191a-76f7-46e7-8248-5f48a15cbeac",
+      "name": "human approval required ??"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst decision = $json;\n\n// 1. Normalize severity\nconst riskLevel = String(decision.severity || \"Low\")\n  .trim()\n  .toUpperCase();\n\n// 2. Assess whether the recommendation implies a consequential action\nconst action = String(decision.recommended_action || \"\").toLowerCase();\n\nconst highRiskAction =\n  /\\bpurchase\\b/.test(action) ||\n  /\\bbuy\\b/.test(action) ||\n  /\\border\\b/.test(action) ||\n  /\\bcancel\\b/.test(action) ||\n  /\\brefund\\b/.test(action) ||\n  /\\breallocate staff\\b/.test(action) ||\n  /\\bterminate\\b/.test(action) ||\n  /\\bchange price\\b/.test(action) ||\n  /\\bincrease price\\b/.test(action) ||\n  /\\bdecrease price\\b/.test(action) ||\n  /\\bapprove payment\\b/.test(action);\n\nconst actionRisk = highRiskAction ? \"High\" : \"Low\";\n\n// 3. Apply the governance policy\nconst humanApprovalRequired =\n  [\"HIGH\", \"CRITICAL\"].includes(riskLevel) ||\n  highRiskAction;\n\nconst executionMode = humanApprovalRequired\n  ? \"HUMAN_APPROVAL\"\n  : \"AUTO\";\n\n// 4. Return decision with governance metadata\nreturn {\n  json: {\n    ...decision,\n    governance: {\n      risk_level: riskLevel,\n      action_risk: actionRisk,\n      execution_mode: executionMode,\n      human_approval_required: humanApprovalRequired\n    }\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -432
+      ],
+      "id": "71ec7f4c-1f34-4e85-9181-5e990eecf9fb",
+      "name": "RIsk and human intervention analyzer"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the AI decision with governance metadata\nconst decision =\n  $('RIsk and human intervention analyzer').first().json;\n\n// Get original case identifiers\nconst caseData =\n  $('adding exe id & case id').first().json;\n\n// Get the automatic action classification\nconst classification =\n  $('classify code for \"if\" node ahead').first().json;\n\nconst automaticAction = classification.automatic_action || {};\n\nconst replenishmentRequired =\n  automaticAction.replenishment_required === true;\n\n// Set status according to the action required\nconst executionStatus = replenishmentRequired\n  ? \"ACTION_REQUIRED\"\n  : \"MONITORING\";\n\nconst actionStatus = replenishmentRequired\n  ? \"PENDING\"\n  : \"NOT_REQUIRED\";\n\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    case_id: caseData.case_id,\n    execution_id: $execution.id,\n\n    bottleneck: decision.bottleneck,\n    severity: decision.severity,\n    root_cause: decision.root_cause,\n    business_impact: decision.business_impact,\n    recommended_action: decision.recommended_action,\n    confidence: decision.confidence,\n\n    risk_level: decision.governance.risk_level,\n    action_risk: decision.governance.action_risk,\n\n    replenishment_required: replenishmentRequired,\n    shortage_percent: automaticAction.shortage_percent,\n    classification_reason: automaticAction.classification_reason,\n\n    approval_status: \"NOT_REQUIRED\",\n    execution_status: executionStatus,\n    action_status: actionStatus,\n\n    executed_at: null,\n    created_at: now,\n    updated_at: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3456,
+        -400
+      ],
+      "id": "f11caea7-61e4-4fe2-b371-7c7c552ba25b",
+      "name": "adding schema"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json.body;\n\nconst executionId = $execution.id;\nconst receivedAt = new Date().toISOString();\n\nreturn {\n  json: {\n    ...$json,\n\n    case_id: `CASE-${Date.now()}`,\n    execution_id: executionId,\n    received_at: receivedAt\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -432
+      ],
+      "id": "46bea093-3a43-4ed7-93fd-eabfcd876d04",
+      "name": "adding exe id & case id"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "replenishment_requests",
+        "columns": {
+          "column": [
+            {
+              "name": "request_id"
+            },
+            {
+              "name": "case_id"
+            },
+            {
+              "name": "bottleneck"
+            },
+            {
+              "name": "shortage_percent",
+              "type": "number"
+            },
+            {
+              "name": "recommended_action"
+            },
+            {
+              "name": "priority"
+            },
+            {
+              "name": "approval_status"
+            },
+            {
+              "name": "request_status"
+            },
+            {
+              "name": "created_at"
+            },
+            {
+              "name": "updated_at"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        -816
+      ],
+      "id": "b52d6b3d-6f3a-41b2-893e-520fb8fda6f4",
+      "name": "replenishment_requests"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the approved AI decision\nconst decision = $('RIsk and human intervention analyzer').first().json;\n\n// Get the original case data\nconst caseData = $('adding exe id & case id').first().json;\n\n// Get the original KPI and anomaly data\nconst kpiData = $('code for kpi and calc.').first().json;\n\n// Generate request metadata\nconst requestId = `REQ-${$execution.id}`;\nconst now = new Date().toISOString();\n\n// Determine operational priority from severity\nlet priority = \"Normal\";\n\nif (decision.severity === \"High\") {\n  priority = \"High\";\n}\n\nif (decision.severity === \"Critical\") {\n  priority = \"Urgent\";\n}\n\n// Create the replenishment request\nreturn {\n  json: {\n    // Identifiers\n    request_id: requestId,\n    case_id: caseData.case_id,\n    execution_id: $execution.id,\n\n    // Problem details\n    bottleneck: decision.bottleneck,\n    root_cause: decision.root_cause,\n    business_impact: decision.business_impact,\n\n    // Operational metrics\n    shortage_percent:\n      kpiData.raw_metrics.inventory_shortage_percent,\n\n    // Recommended action\n    recommended_action: decision.recommended_action,\n    priority,\n\n    // AI and governance information\n    severity: decision.severity,\n    confidence: decision.confidence,\n    risk_level: decision.governance.risk_level,\n    action_risk: decision.governance.action_risk,\n\n    // Lifecycle information\n    approval_status: \"APPROVED\",\n    request_status: \"CREATED\",\n    update_reason: \"Replenishment request created from approved operational decision\",\n\n    // Timestamps\n    created_at: now,\n    updated_at: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3440,
+        -720
+      ],
+      "id": "c38471cc-d45a-4e85-9f90-b954122baec0",
+      "name": "Prepare Replenishment Request"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "I0IRp7rRoPOkKZZj",
+          "mode": "list",
+          "cachedResultName": "replenishment_requests",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/I0IRp7rRoPOkKZZj"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "shortage_percent": "={{ $json.shortage_percent }}",
+            "request_id": "={{ $json.request_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "bottleneck": "={{ $json.bottleneck }}",
+            "recommended_action": "={{ $json.recommended_action }}",
+            "priority": "={{ $json.priority }}",
+            "approval_status": "={{ $json.approval_status }}",
+            "request_status": "={{ $json.request_status }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}",
+            "update_reason": "={{ $json.update_reason }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "bottleneck",
+              "displayName": "bottleneck",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "shortage_percent",
+              "displayName": "shortage_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "approval_status",
+              "displayName": "approval_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "request_status",
+              "displayName": "request_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "update_reason",
+              "displayName": "update_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4320,
+        -816
+      ],
+      "id": "a0779bfb-ed56-4027-9972-7fe2f7765134",
+      "name": "Insert Replenishment Request"
+    },
+    {
+      "parameters": {
+        "httpMethod": "PATCH",
+        "path": "replenishment-requests/status",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "d89e0b01-29aa-4af7-8f3e-2e9b473e2d6b",
+      "name": "Webhook1",
+      "webhookId": "cbb09777-9863-4d34-84ca-fb1e8c9e9930"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the incoming request body\nconst data = $json.body || $json;\n\n// Extract and normalize the fields\nconst requestId = String(data.request_id || \"\").trim();\n\nconst newStatus = String(data.request_status || \"\")\n  .trim()\n  .toUpperCase();\n\nconst updateReason = String(data.update_reason || \"\").trim();\n\nconst allowedStatuses = [\n  \"CREATED\",\n  \"IN_PROGRESS\",\n  \"ORDER_PLACED\",\n  \"RECEIVED\",\n  \"COMPLETED\",\n  \"CANCELLED\",\n  \"REJECTED\"\n];\n\n// Validate request ID\nif (!requestId) {\n  throw new Error(\"request_id is required\");\n}\n\n// Validate status\nif (!allowedStatuses.includes(newStatus)) {\n  throw new Error(\n    `Invalid request_status: ${newStatus}. Allowed values: ${allowedStatuses.join(\", \")}`\n  );\n}\n\n// Validate update reason\nif (!updateReason) {\n  throw new Error(\"update_reason is required\");\n}\n\n// Return normalized status-update data\nreturn {\n  json: {\n    request_id: requestId,\n    request_status: newStatus,\n    update_reason: updateReason,\n    updated_at: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "bde81215-530b-4ac3-8cd4-585766858985",
+      "name": "Validate Status Update"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8c28ed26-16db-4b98-a045-9a4e631e7afb",
+              "leftValue": "={{ $json.request_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        880,
+        0
+      ],
+      "id": "ca65f8ba-27dd-47c8-89af-36bfc0f59eb7",
+      "name": "Request Found?"
+    },
+    {
+      "parameters": {
+        "content": "## Replenishment Request Status Manager (managing life cycle of requests.)\n",
+        "height": 80,
+        "width": 400,
+        "color": "#AD7F98"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -128
+      ],
+      "id": "f3e50290-f38b-41b2-8dd0-2ed851462b3e",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "I0IRp7rRoPOkKZZj",
+          "mode": "list",
+          "cachedResultName": "replenishment_requests",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/I0IRp7rRoPOkKZZj"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $json.request_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        0
+      ],
+      "id": "59b54177-19a7-4132-bfde-5be9521c2e46",
+      "name": "Find Replenishment Request",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "I0IRp7rRoPOkKZZj",
+          "mode": "list",
+          "cachedResultName": "replenishment_requests",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/I0IRp7rRoPOkKZZj"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $json.request_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_status": "={{ $('Validate Status Update').item.json.request_status }}",
+            "updated_at": "={{ $('Validate Status Update').item.json.updated_at }}",
+            "update_reason": "={{ $('Validate Status Update').item.json.update_reason }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "bottleneck",
+              "displayName": "bottleneck",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "shortage_percent",
+              "displayName": "shortage_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "approval_status",
+              "displayName": "approval_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "request_status",
+              "displayName": "request_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "update_reason",
+              "displayName": "update_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1104,
+        -96
+      ],
+      "id": "9217a369-8102-4504-afb1-53e048bc3d16",
+      "name": "Update Replenishment Request",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  json: {\n    success: true,\n    request_id: $input.first().json.request_id,\n    request_status: $json.request_status,\n    updated_at: $json.updated_at,\n    message: \"Replenishment request status updated successfully\"\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -96
+      ],
+      "id": "6084e9dc-bf82-4291-ad36-e79f15ab9667",
+      "name": "Prepare Status Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "options": {
+          "responseCode": 200
+        },
+        "responseBody": "={{ $json }}"
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1600,
+        16
+      ],
+      "id": "fbc1b579-7f9d-45f0-a078-a2a663f972b3",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the approved decision\nconst decision = $('RIsk and human intervention analyzer').first().json;\n\n// Get the original case data\nconst caseData = $('adding exe id & case id').first().json;\n\n// Get the created replenishment request\nconst request = $('Prepare Replenishment Request').first().json;\n\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    ...decision,\n\n    case_id: caseData.case_id,\n    execution_id: $execution.id,\n    workflow_id: $workflow.id,\n\n    approval_status: \"APPROVED\",\n    execution_status: \"ACTION_CREATED\",\n\n    action_type: \"REPLENISHMENT_REQUEST\",\n    action_id: request.request_id,\n    action_status: request.request_status,\n\n    executed_at: now,\n    created_at: caseData.created_at || now,\n    updated_at: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5776,
+        -816
+      ],
+      "id": "69fe8ca3-c274-4331-a2ca-e63e403e70ba",
+      "name": "Finalize Approved Execution"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the newly created replenishment request\nconst request = $json;\n\n// Generate execution metadata\nconst executionId = `${$execution.id}`;\nconst executedAt = new Date().toISOString();\n\n// Simulate an operational execution\nconst executionResult = {\n  execution_id: executionId,\n  execution_status: \"EXECUTED\",\n  execution_message: \"Mock replenishment order created successfully\",\n  supplier_order_id: `PO-${$execution.id}`,\n  executed_at: executedAt\n};\n\n// Return the original request with execution details\nreturn {\n  json: {\n    ...request,\n    ...executionResult,\n    request_status: \"ORDER_PLACED\",\n    updated_at: executedAt\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4560,
+        -816
+      ],
+      "id": "54d391f9-b541-488f-983c-720afbe2a01d",
+      "name": "Mock Replenishment Execution"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "I0IRp7rRoPOkKZZj",
+          "mode": "list",
+          "cachedResultName": "replenishment_requests",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/I0IRp7rRoPOkKZZj"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $('Mock Replenishment Execution').item.json.request_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "update_reason": "Mock replenishment order created successfully",
+            "updated_at": "={{ $('Mock Replenishment Execution').item.json.updated_at }}",
+            "request_status": "={{ $('Mock Replenishment Execution').item.json.request_status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "bottleneck",
+              "displayName": "bottleneck",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "shortage_percent",
+              "displayName": "shortage_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "approval_status",
+              "displayName": "approval_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "request_status",
+              "displayName": "request_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "update_reason",
+              "displayName": "update_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5504,
+        -816
+      ],
+      "id": "af0dc655-e7b2-457b-a8db-f9ce1e3a944d",
+      "name": "Update Replenishment Request After Execution"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep only the latest execution record\nreturn [\n  {\n    json: items[items.length - 1].json\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        -816
+      ],
+      "id": "2c734968-f5d9-44ae-8f99-8b1c75b7a786",
+      "name": "Keep One Execution Item"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "operations_outcome",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -16,
+        368
+      ],
+      "id": "c8d66cda-697c-438f-9551-f08705cc3282",
+      "name": "Operations Outcome Monitoring",
+      "webhookId": "7d118590-db6d-485e-a9f6-16350ab2c1ee"
+    },
+    {
+      "parameters": {
+        "content": "## check whether the executed action actually improved the business problem.",
+        "height": 80,
+        "width": 720,
+        "color": "#5D98C6"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        160
+      ],
+      "id": "2a0b4c8d-fc64-4435-a749-a90c532b31b6",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $json.body ?? $json;\n\nconst before = data.before_metrics;\nconst after = data.after_metrics;\n\nconst metricKeys = [\n  \"shortage_percent\",\n  \"processing_time\",\n  \"complaints_change_percent\"\n];\n\nconst normalizedBefore = {};\nconst normalizedAfter = {};\nconst errors = [];\n\n// Validate request identifiers\nif (\n  typeof data.request_id !== \"string\" ||\n  data.request_id.trim() === \"\"\n) {\n  errors.push(\"Missing or invalid request_id.\");\n}\n\nif (\n  typeof data.case_id !== \"string\" ||\n  data.case_id.trim() === \"\"\n) {\n  errors.push(\"Missing or invalid case_id.\");\n}\n\n// Validate and normalize metrics\nfunction validateMetrics(source, label, output) {\n  if (\n    !source ||\n    typeof source !== \"object\" ||\n    Array.isArray(source)\n  ) {\n    errors.push(`${label} must be a valid object.`);\n    return;\n  }\n\n  for (const key of metricKeys) {\n    const value = source[key];\n\n    if (\n      value === undefined ||\n      value === null ||\n      value === \"\" ||\n      (typeof value !== \"number\" &&\n        typeof value !== \"string\") ||\n      !Number.isFinite(Number(value))\n    ) {\n      errors.push(`Missing or invalid metric: ${label}.${key}`);\n      continue;\n    }\n\n    const numberValue = Number(value);\n\n    if (numberValue < 0) {\n      errors.push(`Metric cannot be negative: ${label}.${key}`);\n      continue;\n    }\n\n    output[key] = numberValue;\n  }\n}\n\nvalidateMetrics(\n  before,\n  \"before_metrics\",\n  normalizedBefore\n);\n\nvalidateMetrics(\n  after,\n  \"after_metrics\",\n  normalizedAfter\n);\n\nconst invalidInput = errors.length > 0;\n\n// Always return an item so the IF node can evaluate it.\nconst result = {\n  request_id: data.request_id ?? null,\n  case_id: data.case_id ?? null,\n  invalid_input: invalidInput,\n  error_code: invalidInput ? \"INVALID_METRICS\" : null,\n  message: invalidInput\n    ? errors.join(\" \")\n    : \"Input validation successful.\",\n  validation_errors: errors,\n  before_metrics: normalizedBefore,\n  after_metrics: normalizedAfter\n};\n\n// Calculate improvements only when all input is valid.\nif (!invalidInput) {\n  result.improvements = {\n    shortage_improvement: Number(\n      (\n        normalizedBefore.shortage_percent -\n        normalizedAfter.shortage_percent\n      ).toFixed(2)\n    ),\n    processing_time_improvement: Number(\n      (\n        normalizedBefore.processing_time -\n        normalizedAfter.processing_time\n      ).toFixed(2)\n    ),\n    complaint_improvement: Number(\n      (\n        normalizedBefore.complaints_change_percent -\n        normalizedAfter.complaints_change_percent\n      ).toFixed(2)\n    )\n  };\n\n  result.evaluated_at = new Date().toISOString();\n}\n\nreturn { json: result };\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        368
+      ],
+      "id": "652c229b-941b-445b-aa88-6be7091bb48a",
+      "name": "Prepare Outcome Data"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst prepared = $('Prepare Outcome Data').first().json;\nconst requestRows = $('Lookup Replenishment Request').all()\n  .map(item => item.json);\nconst decisionRows = $('Lookup Operations Decision').all()\n  .map(item => item.json);\n\n// Confirm that the request lookup returned a matching request.\nconst requestExists = requestRows.some(row =>\n  String(row.request_id) === String(prepared.request_id) &&\n  String(row.case_id) === String(prepared.case_id)\n);\n\n// Confirm that the case exists in operations_decisions.\nconst caseExists = decisionRows.some(row =>\n  String(row.case_id) === String(prepared.case_id)\n);\n\nif (!requestExists) {\n  return [{\n    json: {\n      ...prepared,\n      invalid_reference: true,\n      error_code: \"REQUEST_OR_CASE_NOT_FOUND\",\n      message:\n        \"No replenishment request matches both request_id and case_id.\"\n    }\n  }];\n}\n\nif (!caseExists) {\n  return [{\n    json: {\n      ...prepared,\n      invalid_reference: true,\n      error_code: \"CASE_NOT_FOUND\",\n      message:\n        \"The case_id does not exist in operations_decisions.\"\n    }\n  }];\n}\n\n// Validate metrics before evaluating.\nif (!prepared.before_metrics || !prepared.after_metrics) {\n  throw new Error(\"Missing before_metrics or after_metrics.\");\n}\n\nconst targets = {\n  shortage_percent: 5,\n  processing_time: 6,\n  complaints_change_percent: 10\n};\n\nconst keys = [\n  \"shortage_percent\",\n  \"processing_time\",\n  \"complaints_change_percent\"\n];\n\nconst improvements = {};\n\nfor (const key of keys) {\n  const before = Number(prepared.before_metrics[key]);\n  const after = Number(prepared.after_metrics[key]);\n\n  if (!Number.isFinite(before) || !Number.isFinite(after)) {\n    throw new Error(`Missing or invalid metric: ${key}`);\n  }\n\n  improvements[key] = Number((before - after).toFixed(2));\n}\n\nconst improvedCount = keys.filter(\n  key => improvements[key] > 0\n).length;\n\nconst worsenedCount = keys.filter(\n  key => improvements[key] < 0\n).length;\n\nlet trendOutcome = \"NO_IMPROVEMENT\";\n\nif (improvedCount === 3) {\n  trendOutcome = \"SUCCESS\";\n} else if (improvedCount > 0 && worsenedCount === 0) {\n  trendOutcome = \"PARTIAL_SUCCESS\";\n} else if (improvedCount > 0 && worsenedCount > 0) {\n  trendOutcome = \"MIXED_RESULTS\";\n} else if (worsenedCount > 0) {\n  trendOutcome = \"REGRESSION\";\n}\n\nconst targetResults = {\n  shortage_percent:\n    Number(prepared.after_metrics.shortage_percent) <=\n    targets.shortage_percent,\n  processing_time:\n    Number(prepared.after_metrics.processing_time) <=\n    targets.processing_time,\n  complaints_change_percent:\n    Number(prepared.after_metrics.complaints_change_percent) <=\n    targets.complaints_change_percent\n};\n\nconst successfulMetrics =\n  Object.values(targetResults).filter(Boolean).length;\n\nlet outcomeQuality = \"FAILED\";\n\nif (successfulMetrics === keys.length) {\n  outcomeQuality = \"SUCCESS\";\n} else if (successfulMetrics > 0) {\n  outcomeQuality = \"PARTIAL_SUCCESS\";\n}\n\nif (worsenedCount > 0) {\n  outcomeQuality = \"REGRESSION\";\n}\n\nreturn [{\n  json: {\n    ...prepared,\n    invalid_reference: false,\n    trend_outcome: trendOutcome,\n    improvements: {\n      shortage_improvement: improvements.shortage_percent,\n      processing_time_improvement: improvements.processing_time,\n      complaint_improvement:\n        improvements.complaints_change_percent\n    },\n    evaluation: {\n      shortage_target: targets.shortage_percent,\n      processing_time_target: targets.processing_time,\n      complaint_target: targets.complaints_change_percent,\n      shortage_successful: targetResults.shortage_percent,\n      processing_time_successful: targetResults.processing_time,\n      complaints_successful:\n        targetResults.complaints_change_percent,\n      successful_metrics: successfulMetrics,\n      total_metrics: keys.length,\n      improved_metrics: improvedCount,\n      worsened_metrics: worsenedCount,\n      outcome_quality: outcomeQuality\n    },\n    evaluated_at: new Date().toISOString()\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        560
+      ],
+      "id": "384faa7d-714b-4620-be27-050a790c56f5",
+      "name": "Evaluate Outcome"
+    },
+    {
+      "parameters": {
+        "content": "*The previous node calculates improvement. This node determines whether the improvement is good enough according to predefined business targets.*",
+        "height": 128,
+        "width": 320,
+        "color": "#794DCB"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        576
+      ],
+      "id": "05e423a9-fc28-4621-8821-e9ca98545165",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "operations_outcomes",
+        "columns": {
+          "column": [
+            {
+              "name": "request_id"
+            },
+            {
+              "name": "case_id"
+            },
+            {
+              "name": "shortage_before",
+              "type": "number"
+            },
+            {
+              "name": "shortage_after",
+              "type": "number"
+            },
+            {
+              "name": "processing_time_before",
+              "type": "number"
+            },
+            {
+              "name": "processing_time_after",
+              "type": "number"
+            },
+            {
+              "name": "complaints_before",
+              "type": "number"
+            },
+            {
+              "name": "complaints_after",
+              "type": "number"
+            },
+            {
+              "name": "shortage_improvement",
+              "type": "number"
+            },
+            {
+              "name": "processing_time_improvement",
+              "type": "number"
+            },
+            {
+              "name": "complaint_improvement",
+              "type": "number"
+            },
+            {
+              "name": "outcome"
+            },
+            {
+              "name": "outcome_quality"
+            },
+            {
+              "name": "successful_metrics",
+              "type": "number"
+            },
+            {
+              "name": "total_metrics",
+              "type": "number"
+            },
+            {
+              "name": "evaluated_at"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        -960
+      ],
+      "id": "f754648a-5ab9-481c-91b2-29b8c601508d",
+      "name": "operations_outcomes"
+    },
+    {
+      "parameters": {
+        "content": "Your existing operations_decisions table stores:\n\nWhat the system decided.\n\nYour replenishment_requests table stores:\n\nWhat operational request was created and its current status.\n\nThe new operations_outcomes table stores:\n\nWhether the action actually worked.",
+        "height": 288,
+        "width": 512,
+        "color": "#381F56"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2672,
+        -112
+      ],
+      "id": "5c4c87de-5bc7-4b68-ac31-e8b1241d4fd9",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json;\n\nconst allowedStatuses = [\n  \"CREATED\",\n  \"IN_PROGRESS\",\n  \"ORDER_PLACED\",\n  \"RECEIVED\",\n  \"COMPLETED\",\n  \"CANCELLED\",\n  \"REJECTED\"\n];\n\nconst requestStatus = String(data.request_status || \"\")\n  .trim()\n  .toUpperCase();\n\nif (!allowedStatuses.includes(requestStatus)) {\n  throw new Error(\n    `Invalid request status: ${requestStatus}. Allowed values: ${allowedStatuses.join(\", \")}`\n  );\n}\n\nreturn {\n  json: {\n    ...data,\n    request_status: requestStatus\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "575136f9-ceb7-45c5-aac8-e9eabc706323",
+      "name": "Validate Status type"
+    },
+    {
+      "parameters": {
+        "content": "## Operations Decision Engine\n",
+        "height": 96,
+        "width": 224,
+        "color": "#4D2F65"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2768,
+        -272
+      ],
+      "id": "36892ea3-fbbb-4e21-b349-7a3a01d5605a",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "operations_decisions",
+        "columns": {
+          "column": [
+            {
+              "name": "case_id"
+            },
+            {
+              "name": "Bottleneck"
+            },
+            {
+              "name": "severity"
+            },
+            {
+              "name": "Root_cause"
+            },
+            {
+              "name": "Business_impact"
+            },
+            {
+              "name": "recommended_action"
+            },
+            {
+              "name": "Confidence",
+              "type": "number"
+            },
+            {
+              "name": "risk_level"
+            },
+            {
+              "name": "action_risk"
+            },
+            {
+              "name": "Approval_status"
+            },
+            {
+              "name": "Execution_statud"
+            },
+            {
+              "name": "executed_at",
+              "type": "date"
+            },
+            {
+              "name": "Execution id"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        -656
+      ],
+      "id": "c138289f-e0b5-4d13-a693-3fd57d261b1c",
+      "name": "Operations Decision"
+    },
+    {
+      "parameters": {
+        "jsCode": "const outcome = $json;\n\n// Determine the final request status\nlet finalRequestStatus = \"IN_PROGRESS\";\n\nif (outcome.outcome === \"SUCCESS\") {\n  finalRequestStatus = \"COMPLETED\";\n} else if (outcome.outcome === \"NO_IMPROVEMENT\") {\n  finalRequestStatus = \"REJECTED\";\n} else if (outcome.outcome === \"PARTIAL_SUCCESS\") {\n  finalRequestStatus = \"COMPLETED\";\n}\n\n// Return only the fields required to close the request\nreturn {\n  json: {\n    request_id: outcome.request_id,\n    request_status: finalRequestStatus,\n\n    update_reason:\n      outcome.outcome === \"SUCCESS\"\n        ? \"Replenishment action successfully improved the operational metrics\"\n        : outcome.outcome === \"PARTIAL_SUCCESS\"\n        ? \"Replenishment action produced partial improvement\"\n        : \"Outcome evaluation did not show sufficient improvement\",\n\n    updated_at: new Date().toISOString(),\n\n    outcome: outcome.outcome\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        560
+      ],
+      "id": "cfdbd9af-2020-452a-9f13-a9310171b0f7",
+      "name": "Prepare Request Closure"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "I0IRp7rRoPOkKZZj",
+          "mode": "list",
+          "cachedResultName": "replenishment_requests",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/I0IRp7rRoPOkKZZj"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $json.request_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_status": "={{ $json.request_status }}",
+            "update_reason": "={{ $json.update_reason }}",
+            "updated_at": "={{ $json.updated_at }}",
+            "shortage_percent": "={{ $('Insert Outcome Record to operatioms outcome').item.json.shortage_before }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "bottleneck",
+              "displayName": "bottleneck",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "shortage_percent",
+              "displayName": "shortage_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "approval_status",
+              "displayName": "approval_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "request_status",
+              "displayName": "request_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "update_reason",
+              "displayName": "update_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2672,
+        560
+      ],
+      "id": "727f8efd-9a95-453b-bfbd-eea5c8cbb629",
+      "name": "Update Replenishment Request1"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "audit_log",
+        "columns": {
+          "column": [
+            {
+              "name": "audit_id"
+            },
+            {
+              "name": "case_id"
+            },
+            {
+              "name": "execution_id"
+            },
+            {
+              "name": "event_type"
+            },
+            {
+              "name": "event_status"
+            },
+            {
+              "name": "description"
+            },
+            {
+              "name": "timestamp"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        -1104
+      ],
+      "id": "ef29bfb3-8420-49ad-9fa0-c21c88b00d47",
+      "name": "audit_log"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the final AI decision with governance information\nconst decision = $json;\n\n// Get the original case information\nconst caseData = $('adding exe id & case id').first().json;\n\n// Create an audit event\nreturn {\n  json: {\n    audit_id: `AUD-${$execution.id}-${Date.now()}`,\n\n    case_id: caseData.case_id,\n\n    execution_id: $execution.id,\n\n    event_type: \"AI_DECISION\",\n\n    event_status: \"SUCCESS\",\n\n    description:\n      `AI identified ${decision.bottleneck} as the operational bottleneck with ${decision.severity} severity and recommended: ${decision.recommended_action}`,\n\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -432
+      ],
+      "id": "2844c9e3-8cb2-4eb0-af3c-62ea22fcb172",
+      "name": "Create AI Audit Event"
+    },
+    {
+      "parameters": {
+        "jsCode": "const decision = $('RIsk and human intervention analyzer').first().json;\nconst caseData = $('adding exe id & case id').first().json;\n\nreturn {\n  json: {\n    audit_id: `AUD-${$execution.id}-${Date.now()}`,\n    case_id: caseData.case_id,\n    execution_id: $execution.id,\n    event_type: \"APPROVAL\",\n    event_status: \"APPROVED\",\n    description: `Human approved the recommended operational action: ${decision.recommended_action}`,\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2656,
+        -720
+      ],
+      "id": "9c0c2090-f091-4a8b-b975-98accbecc696",
+      "name": "Create Approval Audit Event"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "NTgBB7BJVDIL4dP5",
+          "mode": "list",
+          "cachedResultName": "audit_log",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/NTgBB7BJVDIL4dP5"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "audit_id": "={{ $json.audit_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "event_type": "={{ $json.event_type }}",
+            "event_status": "={{ $json.event_status }}",
+            "description": "={{ $json.description }}",
+            "timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "audit_id",
+              "displayName": "audit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_status",
+              "displayName": "event_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        -720
+      ],
+      "id": "80141442-570b-4daf-b91f-c5078a0d25ea",
+      "name": "adding approval status for audit_log"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "NTgBB7BJVDIL4dP5",
+          "mode": "list",
+          "cachedResultName": "audit_log",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/NTgBB7BJVDIL4dP5"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "audit_id": "={{ $json.audit_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "event_type": "={{ $json.event_type }}",
+            "event_status": "={{ $json.event_status }}",
+            "description": "={{ $json.description }}",
+            "timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "audit_id",
+              "displayName": "audit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_status",
+              "displayName": "event_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1552,
+        -432
+      ],
+      "id": "4c7cb5f2-c1f7-4eb0-af8b-17da42eb9bee",
+      "name": "Insert Audit Event for audit_log"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "NTgBB7BJVDIL4dP5",
+          "mode": "list",
+          "cachedResultName": "audit_log",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/NTgBB7BJVDIL4dP5"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "audit_id": "={{ $json.audit_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "event_type": "={{ $json.event_type }}",
+            "event_status": "={{ $json.event_status }}",
+            "description": "={{ $json.description }}",
+            "timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "audit_id",
+              "displayName": "audit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_status",
+              "displayName": "event_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5280,
+        -816
+      ],
+      "id": "01504c18-124c-4088-8b13-3d5afce2ae86",
+      "name": "Insert Execution Audit"
+    },
+    {
+      "parameters": {
+        "jsCode": "const execution = $json;\n\nreturn {\n  json: {\n    audit_id: `AUD-${$execution.id}-${Date.now()}`,\n    case_id: execution.case_id,\n    execution_id: execution.execution_id,\n    event_type: \"EXECUTION\",\n    event_status: execution.execution_status === \"EXECUTED\"\n      ? \"SUCCESS\"\n      : \"FAILED\",\n    description: execution.execution_message,\n    timestamp: execution.executed_at\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5056,
+        -816
+      ],
+      "id": "d657b137-b117-4304-af47-ce11037dfb1d",
+      "name": "Create Execution Audit Event"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "x1NbwAuVVQ1vlqkR",
+          "mode": "list",
+          "cachedResultName": "operations_outcomes",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/x1NbwAuVVQ1vlqkR"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "shortage_before": "={{ $('Evaluate Outcome').item.json.before_metrics.shortage_percent }}",
+            "shortage_after": "={{ $('Evaluate Outcome').item.json.after_metrics.shortage_percent }}",
+            "processing_time_before": "={{ $('Evaluate Outcome').item.json.before_metrics.processing_time }}",
+            "processing_time_after": "={{ $('Evaluate Outcome').item.json.after_metrics.processing_time }}",
+            "complaints_before": "={{ $('Evaluate Outcome').item.json.before_metrics.complaints_change_percent }}",
+            "complaints_after": "={{ $('Evaluate Outcome').item.json.after_metrics.complaints_change_percent }}",
+            "shortage_improvement": "={{ $('Evaluate Outcome').item.json.improvements.shortage_improvement }}",
+            "processing_time_improvement": "={{ $('Evaluate Outcome').item.json.improvements.processing_time_improvement }}",
+            "complaint_improvement": "={{ $('Evaluate Outcome').item.json.improvements.complaint_improvement }}",
+            "successful_metrics": "={{ $('Evaluate Outcome').item.json.evaluation.successful_metrics }}",
+            "total_metrics": "={{ $('Evaluate Outcome').item.json.evaluation.total_metrics }}",
+            "request_id": "={{ $('Evaluate Outcome').item.json.request_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "outcome": "={{ $('Evaluate Outcome').item.json.trend_outcome }}",
+            "outcome_quality": "={{ $('Evaluate Outcome').item.json.evaluation.outcome_quality }}",
+            "evaluated_at": "={{ $('Evaluate Outcome').item.json.evaluated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "shortage_before",
+              "displayName": "shortage_before",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "shortage_after",
+              "displayName": "shortage_after",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "processing_time_before",
+              "displayName": "processing_time_before",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "processing_time_after",
+              "displayName": "processing_time_after",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "complaints_before",
+              "displayName": "complaints_before",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "complaints_after",
+              "displayName": "complaints_after",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "shortage_improvement",
+              "displayName": "shortage_improvement",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "processing_time_improvement",
+              "displayName": "processing_time_improvement",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "complaint_improvement",
+              "displayName": "complaint_improvement",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "outcome",
+              "displayName": "outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "outcome_quality",
+              "displayName": "outcome_quality",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "successful_metrics",
+              "displayName": "successful_metrics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "total_metrics",
+              "displayName": "total_metrics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "evaluated_at",
+              "displayName": "evaluated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2224,
+        560
+      ],
+      "id": "112efdaa-b8f7-40b8-b5e4-36b53124127f",
+      "name": "Insert Outcome Record to operatioms outcome"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "NTgBB7BJVDIL4dP5",
+          "mode": "list",
+          "cachedResultName": "audit_log",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/NTgBB7BJVDIL4dP5"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "audit_id": "={{ $json.audit_id }}",
+            "case_id": "={{ $('Evaluate Outcome').item.json.case_id }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "event_type": "={{ $json.event_type }}",
+            "event_status": "={{ $json.event_status }}",
+            "description": "={{ $json.description }}",
+            "timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "audit_id",
+              "displayName": "audit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_status",
+              "displayName": "event_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        560
+      ],
+      "id": "9d3ddc1b-169c-4bcc-abcf-ce2507c242b3",
+      "name": "adding execution success to audit_log"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst outcome = $json;\n\n// Read the final target-based evaluation\nconst quality = outcome.evaluation?.outcome_quality || \"FAILED\";\nconst trend = outcome.trend_outcome || \"UNKNOWN\";\n\nreturn {\n  json: {\n    audit_id: `AUD-${$execution.id}-${Date.now()}`,\n\n    case_id: outcome.case_id,\n    request_id: outcome.request_id || null,\n\n    execution_id:\n      outcome.execution_id || `EXEC-${outcome.request_id || $execution.id}`,\n\n    event_type: \"OUTCOME\",\n    event_status: quality,\n\n    description:\n      `Outcome evaluation completed. ` +\n      `Trend: ${trend}. Target assessment: ${quality}. ` +\n      `Metrics meeting targets: ` +\n      `${outcome.evaluation?.successful_metrics ?? 0}/` +\n      `${outcome.evaluation?.total_metrics ?? 3}.`,\n\n    timestamp: outcome.evaluated_at || new Date().toISOString()\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1776,
+        560
+      ],
+      "id": "513c046b-cc3a-4a55-a794-d7da6885543f",
+      "name": "Outcome Audit Event"
+    },
+    {
+      "parameters": {
+        "operation": "rowExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "I0IRp7rRoPOkKZZj",
+          "mode": "list",
+          "cachedResultName": "replenishment_requests",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/I0IRp7rRoPOkKZZj"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "case_id",
+              "keyValue": "={{ $json.case_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3664,
+        -720
+      ],
+      "id": "477b746e-76db-4ad0-b0ec-2631394e3865",
+      "name": "If req already exists",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const incoming = $('Prepare Replenishment Request').first().json;\n\nconst matches = $('If req already exists').all();\n\nconst exists = matches.some(item =>\n  item.json &&\n  item.json.case_id === incoming.case_id\n);\n\nreturn {\n  json: {\n    ...incoming,\n    duplicate_case: exists ? 1 : 0\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3888,
+        -720
+      ],
+      "id": "47d28761-0a35-4836-a930-d142044709a6",
+      "name": "Classify Duplicate Request"
+    },
+    {
+      "parameters": {
+        "content": "duplicate_case is 1 when a matching case_id exists.\n\n\n\nduplicate_case is 0 when no matching case_id",
+        "width": 480,
+        "color": "#3F2352"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3936,
+        -944
+      ],
+      "id": "61e5b31e-68d3-45e0-8986-29f357cf3347",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "jsCode": "const request = $json;\n\nreturn {\n  json: {\n    success: false,\n    duplicate: true,\n    error_code: \"DUPLICATE_CASE\",\n    message: \"A replenishment request already exists for this case. No new request was created.\",\n    case_id: request.case_id,\n    existing_request_id: request.request_id,\n    request_status: request.request_status,\n    checked_at: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6032,
+        -704
+      ],
+      "id": "21b672aa-eb68-4d9c-9a02-d09fe14e99fe",
+      "name": "Prepare Duplicate Response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ed25bbe6-f553-4be9-9b41-e976577036a9",
+              "leftValue": "={{ $json.duplicate_case }}",
+              "rightValue": "=0",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4096,
+        -720
+      ],
+      "id": "968f38a3-4e4c-4434-8dc5-49b4fedb0be6",
+      "name": "If_duplicate"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst decision = $('RIsk and human intervention analyzer').first().json;\nconst kpiData = $('code for kpi and calc.').first().json;\n\nconst metrics = kpiData.raw_metrics || {};\nconst shortagePercent = Number(metrics.inventory_shortage_percent ?? 0);\n\nconst action = String(decision.recommended_action || '').toLowerCase();\n\n// Detect explicit instructions not to replenish.\nconst explicitlyNoReplenishment =\n  /\\b(do not|don't|never|avoid|no need to)\\b.{0,40}\\b(replenish|restock|purchase|buy|order)\\b/.test(action);\n\n// A request is warranted when the shortage crosses the business\n// threshold and the recommendation does not explicitly reject replenishment.\nconst shortageThreshold = 5;\n\nconst replenishmentRequired =\n  shortagePercent >= shortageThreshold &&\n  !explicitlyNoReplenishment;\n\nreturn {\n  json: {\n    ...decision,\n    automatic_action: {\n      replenishment_required: replenishmentRequired,\n      action_type: replenishmentRequired\n        ? 'REPLENISHMENT'\n        : 'MONITOR_OR_REVIEW',\n      shortage_percent: shortagePercent,\n      classification_reason: replenishmentRequired\n        ? `Inventory shortage (${shortagePercent}%) meets or exceeds the ${shortageThreshold}% threshold.`\n        : explicitlyNoReplenishment\n          ? 'Recommendation explicitly advises against replenishment.'\n          : `Inventory shortage (${shortagePercent}%) is below the ${shortageThreshold}% threshold.`\n    }\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        -416
+      ],
+      "id": "ba0b1572-aedc-444b-b547-d969423455e0",
+      "name": "classify code for \"if\" node ahead"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "61ce739d-9b47-49b8-adb5-303bd2f0b197",
+              "leftValue": "={{ $json.automatic_action.replenishment_required }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2960,
+        -416
+      ],
+      "id": "f415ab67-daf6-4fd1-9f23-982af0149f67",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the automatic decision record\nconst record = $json;\n\n// Prepare an audit event for a monitoring-only decision\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    audit_id: `AUD-MON-${record.execution_id}-${Date.now()}`,\n    case_id: record.case_id,\n    execution_id: String(record.execution_id),\n\n    event_type: \"MONITORING\",\n    event_status: \"RECORDED\",\n\n    description:\n      `Automatic decision recorded. No replenishment required. ` +\n      `Case classified as ${record.execution_status}. ` +\n      `Reason: ${record.classification_reason || record.recommended_action}`,\n\n    timestamp: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3728,
+        -400
+      ],
+      "id": "b99b2ac2-5f65-4a91-9d7d-5ae292ac2e45",
+      "name": "code for audit entry for non replenishment \"monitoring etc\""
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "NTgBB7BJVDIL4dP5",
+          "mode": "list",
+          "cachedResultName": "audit_log",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/NTgBB7BJVDIL4dP5"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "audit_id": "={{ $json.audit_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "timestamp": "={{ $json.timestamp }}",
+            "description": "={{ $json.description }}",
+            "event_status": "={{ $json.event_status }}",
+            "event_type": "={{ $json.event_type }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "audit_id",
+              "displayName": "audit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_status",
+              "displayName": "event_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3952,
+        -400
+      ],
+      "id": "55ae528f-9d65-4579-83bb-4dd2639f9324",
+      "name": "Insert row"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "69df64dd-0b51-4134-9245-1313dda6aa7b",
+              "leftValue": "={{ $json.invalid_input }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        432,
+        368
+      ],
+      "id": "139561de-66e7-40a1-8d86-6f14d8785086",
+      "name": "if invalid input"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $json;\n\nreturn {\n  json: {\n    success: false,\n    error_code: data.error_code || \"INVALID_METRICS\",\n    message: data.message || \"The request contains invalid input.\",\n    case_id: data.case_id ?? null,\n    request_id: data.request_id ?? null,\n    validation_errors: data.validation_errors || [],\n    timestamp: new Date().toISOString()\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        272
+      ],
+      "id": "4ce05da2-48ef-4779-a3c7-36d2e5154115",
+      "name": "Prepare Invalid response"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst prepared = $('Prepare Outcome Data').first().json;\n\nconst requestRows = $('Lookup Replenishment Request')\n  .all()\n  .map(item => item.json)\n  .filter(row => row.request_id);\n\nconst decisionRows = $('Lookup Operations Decision')\n  .all()\n  .map(item => item.json)\n  .filter(row => row.case_id);\n\nconst requestId = String(prepared.request_id ?? '');\nconst caseId = String(prepared.case_id ?? '');\n\nconst matchingRequest = requestRows.find(row =>\n  String(row.request_id) === requestId\n);\n\nconst matchingDecision = decisionRows.find(row =>\n  String(row.case_id) === caseId\n);\n\nlet invalidReference = false;\nlet errorCode = null;\nlet message = null;\nlet httpStatus = 200;\n\nif (!matchingRequest) {\n  invalidReference = true;\n  errorCode = \"REQUEST_NOT_FOUND\";\n  message = \"The specified replenishment request was not found.\";\n  httpStatus = 404;\n} else if (String(matchingRequest.case_id) !== caseId) {\n  invalidReference = true;\n  errorCode = \"REFERENCE_MISMATCH\";\n  message = \"The request_id does not belong to the supplied case_id.\";\n  httpStatus = 409;\n} else if (!matchingDecision) {\n  invalidReference = true;\n  errorCode = \"CASE_NOT_FOUND\";\n  message = \"The specified case was not found in operations_decisions.\";\n  httpStatus = 404;\n}\n\nreturn [{\n  json: {\n    ...prepared,\n    invalid_reference: invalidReference,\n    error_code: errorCode,\n    message: message,\n    http_status: httpStatus\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        464
+      ],
+      "id": "b88a4bba-cce5-4dde-9e96-22df66303271",
+      "name": "Validate Request Reference"
+    },
+    {
+      "parameters": {
+        "operation": "rowExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "A7FbIqNQIwiifI2w",
+          "mode": "list",
+          "cachedResultName": "operations_decisions",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/A7FbIqNQIwiifI2w"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "case_id",
+              "keyValue": "={{ $('Prepare Outcome Data').item.json.case_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        464
+      ],
+      "id": "498e5cdf-6912-4751-b697-4ebd69088cea",
+      "name": "Lookup Operations Decision",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "I0IRp7rRoPOkKZZj",
+          "mode": "list",
+          "cachedResultName": "replenishment_requests",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/I0IRp7rRoPOkKZZj"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $json.request_id }}"
+            },
+            {
+              "keyName": "case_id",
+              "keyValue": "={{ $('Prepare Outcome Data').item.json.case_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        464
+      ],
+      "id": "d21b4045-5810-46f9-b02c-0e10f7f63462",
+      "name": "Lookup Replenishment Request",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "24ad30ea-bc3a-4181-a84f-16f1bbd208f0",
+              "leftValue": "={{ $json.invalid_reference }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1328,
+        464
+      ],
+      "id": "a4efc07d-d6cc-4d43-9ade-0eab2e6d654d",
+      "name": "IF Invalid Reference?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  json: {\n    success: false,\n    error_code: $json.error_code,\n    message: $json.message,\n    request_id: $json.request_id ?? null,\n    case_id: $json.case_id ?? null,\n    http_status: $json.http_status ?? 404,\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        368
+      ],
+      "id": "77e75a28-3744-41b8-a6cb-8003cb91cbaf",
+      "name": "Error response for invalid req/case-id",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2896,
+        560
+      ],
+      "id": "6bb4e230-a1fd-4236-bd39-c9bf31e5a7a6",
+      "name": "http 200 (ok)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.http_status }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1776,
+        368
+      ],
+      "id": "97da090a-272d-46a5-9004-62b959bc99f2",
+      "name": "http 404 (invalid input)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        272
+      ],
+      "id": "34dbfba3-0bd1-4faf-880a-209c2a544060",
+      "name": "http 400 (bad request / invalid metric)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Validate Status Update').first().json;\n\nreturn {\n  json: {\n    success: false,\n    error_code: 'REQUEST_NOT_FOUND',\n    message: `Replenishment request with ID '${data.request_id}' was not found.`,\n    request_id: data.request_id || null,\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        112
+      ],
+      "id": "b9d21c44-59e2-4ef8-a148-73b8e45ef011",
+      "name": "Prepare Not Found Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1328,
+        112
+      ],
+      "id": "c419fa77-8321-4d19-94b2-0947ba987212",
+      "name": "Respond 404 (Request Not Found)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build awaiting-approval decision record and HTTP response before Wait node\nconst decision = $('RIsk and human intervention analyzer').first().json;\nconst caseData = $('adding exe id & case id').first().json;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    ...decision,\n    case_id: caseData.case_id,\n    execution_id: $execution.id,\n    workflow_id: $workflow.id,\n    approval_status: \"AWAITING_APPROVAL\",\n    execution_status: \"AWAITING_APPROVAL\",\n    action_type: \"REPLENISHMENT_REQUEST\",\n    action_id: null,\n    action_status: \"PENDING_APPROVAL\",\n    resume_url: $execution.resumeUrl,\n    executed_at: null,\n    created_at: caseData.created_at || now,\n    updated_at: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -704
+      ],
+      "id": "a1b2c3d4-1111-4444-8888-100000000001",
+      "name": "Prepare Awaiting Approval"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "A7FbIqNQIwiifI2w",
+          "mode": "list",
+          "cachedResultName": "operations_decisions",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/A7FbIqNQIwiifI2w"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Confidence": "={{ $('Prepare Awaiting Approval').item.json.confidence }}",
+            "case_id": "={{ $('Prepare Awaiting Approval').item.json.case_id }}",
+            "Bottleneck": "={{ $('Prepare Awaiting Approval').item.json.bottleneck }}",
+            "severity": "={{ $('Prepare Awaiting Approval').item.json.severity }}",
+            "Root_cause": "={{ $('Prepare Awaiting Approval').item.json.root_cause }}",
+            "Business_impact": "={{ $('Prepare Awaiting Approval').item.json.business_impact }}",
+            "action_risk": "={{ $('Prepare Awaiting Approval').item.json.governance.action_risk }}",
+            "risk_level": "={{ $('Prepare Awaiting Approval').item.json.governance.risk_level }}",
+            "recommended_action": "={{ $('Prepare Awaiting Approval').item.json.recommended_action }}",
+            "Approval_status": "AWAITING_APPROVAL",
+            "Execution_statud": "AWAITING_APPROVAL",
+            "Execution_id": "={{ $('Prepare Awaiting Approval').item.json.execution_id }}",
+            "action_id": "={{ $('Prepare Awaiting Approval').item.json.resume_url }}",
+            "action_type": "REPLENISHMENT_REQUEST",
+            "action_status": "PENDING_APPROVAL"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_id",
+              "displayName": "Execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Bottleneck",
+              "displayName": "Bottleneck",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Root_cause",
+              "displayName": "Root_cause",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Business_impact",
+              "displayName": "Business_impact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "risk_level",
+              "displayName": "risk_level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_risk",
+              "displayName": "action_risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approval_status",
+              "displayName": "Approval_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_statud",
+              "displayName": "Execution_statud",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_id",
+              "displayName": "action_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_type",
+              "displayName": "action_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_status",
+              "displayName": "action_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -704
+      ],
+      "id": "a1b2c3d4-1111-4444-8888-100000000002",
+      "name": "Insert Awaiting Decision",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Prepare Awaiting Approval').first().json }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1824,
+        -704
+      ],
+      "id": "a1b2c3d4-1111-4444-8888-100000000003",
+      "name": "Respond Awaiting Approval"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "NTgBB7BJVDIL4dP5",
+          "mode": "list",
+          "cachedResultName": "audit_log",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/NTgBB7BJVDIL4dP5"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "audit_id": "={{ $json.audit_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "event_type": "APPROVAL",
+            "event_status": "REJECTED",
+            "description": "={{ $json.description }}",
+            "timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "audit_id",
+              "displayName": "audit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_status",
+              "displayName": "event_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        -544
+      ],
+      "id": "a1b2c3d4-1111-4444-8888-100000000004",
+      "name": "Insert Rejection Audit",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "A7FbIqNQIwiifI2w",
+          "mode": "list",
+          "cachedResultName": "operations_decisions",
+          "cachedResultUrl": "/projects/EZ0rO0z7XdEh3gbr/datatables/A7FbIqNQIwiifI2w"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "case_id",
+              "keyValue": "={{ $('rejected so not executed').item.json.case_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "case_id": "={{ $('rejected so not executed').item.json.case_id }}",
+            "Approval_status": "REJECTED",
+            "Execution_statud": "REJECTED",
+            "action_id": "",
+            "action_status": "CANCELLED",
+            "executed_at": "={{ $('rejected so not executed').item.json.executed_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_id",
+              "displayName": "Execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Bottleneck",
+              "displayName": "Bottleneck",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Root_cause",
+              "displayName": "Root_cause",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Business_impact",
+              "displayName": "Business_impact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "risk_level",
+              "displayName": "risk_level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_risk",
+              "displayName": "action_risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approval_status",
+              "displayName": "Approval_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_statud",
+              "displayName": "Execution_statud",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_id",
+              "displayName": "action_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_type",
+              "displayName": "action_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action_status",
+              "displayName": "action_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2848,
+        -544
+      ],
+      "id": "a1b2c3d4-1111-4444-8888-100000000005",
+      "name": "Update Rejected Decision"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "adding exe id & case id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        []
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Approval request ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request for my ollama AI": {
+      "main": [
+        [
+          {
+            "node": "AI string to json obj ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "code for kpi and calc.": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request for my ollama AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI string to json obj ": {
+      "main": [
+        [
+          {
+            "node": "RIsk and human intervention analyzer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval request ": {
+      "main": [
+        [
+          {
+            "node": "got approval ??",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "got approval ??": {
+      "main": [
+        [
+          {
+            "node": "Create Approval Audit Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "rejected so not executed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "approved then now executed": {
+      "main": [
+        [
+          {
+            "node": "Prepare Replenishment Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "rejected so not executed": {
+      "main": [
+        [
+          {
+            "node": "Insert Rejection Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "add executions to database": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "human approval required ??": {
+      "main": [
+        [
+          {
+            "node": "Prepare Awaiting Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "classify code for \"if\" node ahead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RIsk and human intervention analyzer": {
+      "main": [
+        [
+          {
+            "node": "Create AI Audit Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "adding schema": {
+      "main": [
+        [
+          {
+            "node": "code for audit entry for non replenishment \"monitoring etc\"",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "adding exe id & case id": {
+      "main": [
+        [
+          {
+            "node": "code for kpi and calc.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Replenishment Request": {
+      "main": [
+        [
+          {
+            "node": "If req already exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "replenishment_requests": {
+      "main": [
+        []
+      ]
+    },
+    "Insert Replenishment Request": {
+      "main": [
+        [
+          {
+            "node": "Mock Replenishment Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Validate Status Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Status Update": {
+      "main": [
+        [
+          {
+            "node": "Validate Status type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Replenishment Request": {
+      "main": [
+        [
+          {
+            "node": "Request Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Found?": {
+      "main": [
+        [
+          {
+            "node": "Update Replenishment Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Not Found Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Replenishment Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Status Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Status Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize Approved Execution": {
+      "main": [
+        [
+          {
+            "node": "add executions to database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Replenishment Execution": {
+      "main": [
+        [
+          {
+            "node": "Keep One Execution Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Replenishment Request After Execution": {
+      "main": [
+        [
+          {
+            "node": "Finalize Approved Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep One Execution Item": {
+      "main": [
+        [
+          {
+            "node": "Create Execution Audit Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Operations Outcome Monitoring": {
+      "main": [
+        [
+          {
+            "node": "Prepare Outcome Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Outcome Data": {
+      "main": [
+        [
+          {
+            "node": "if invalid input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Outcome": {
+      "main": [
+        [
+          {
+            "node": "Outcome Audit Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Status type": {
+      "main": [
+        [
+          {
+            "node": "Find Replenishment Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Request Closure": {
+      "main": [
+        [
+          {
+            "node": "Update Replenishment Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Replenishment Request1": {
+      "main": [
+        [
+          {
+            "node": "http 200 (ok)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create AI Audit Event": {
+      "main": [
+        [
+          {
+            "node": "Insert Audit Event for audit_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Approval Audit Event": {
+      "main": [
+        [
+          {
+            "node": "adding approval status for audit_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "adding approval status for audit_log": {
+      "main": [
+        [
+          {
+            "node": "approved then now executed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Audit Event for audit_log": {
+      "main": [
+        [
+          {
+            "node": "human approval required ??",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Execution Audit": {
+      "main": [
+        [
+          {
+            "node": "Update Replenishment Request After Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Execution Audit Event": {
+      "main": [
+        [
+          {
+            "node": "Insert Execution Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Outcome Record to operatioms outcome": {
+      "main": [
+        [
+          {
+            "node": "Prepare Request Closure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "adding execution success to audit_log": {
+      "main": [
+        [
+          {
+            "node": "Insert Outcome Record to operatioms outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome Audit Event": {
+      "main": [
+        [
+          {
+            "node": "adding execution success to audit_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If req already exists": {
+      "main": [
+        [
+          {
+            "node": "Classify Duplicate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Duplicate Request": {
+      "main": [
+        [
+          {
+            "node": "If_duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Duplicate Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_duplicate": {
+      "main": [
+        [
+          {
+            "node": "Insert Replenishment Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Duplicate Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "classify code for \"if\" node ahead": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Prepare Replenishment Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "adding schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "code for audit entry for non replenishment \"monitoring etc\"": {
+      "main": [
+        [
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "add executions to database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "if invalid input": {
+      "main": [
+        [
+          {
+            "node": "Prepare Invalid response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup Replenishment Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invalid response": {
+      "main": [
+        [
+          {
+            "node": "http 400 (bad request / invalid metric)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request Reference": {
+      "main": [
+        [
+          {
+            "node": "IF Invalid Reference?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Operations Decision": {
+      "main": [
+        [
+          {
+            "node": "Validate Request Reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Replenishment Request": {
+      "main": [
+        [
+          {
+            "node": "Lookup Operations Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Invalid Reference?": {
+      "main": [
+        [
+          {
+            "node": "Error response for invalid req/case-id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Evaluate Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error response for invalid req/case-id": {
+      "main": [
+        [
+          {
+            "node": "http 404 (invalid input)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Not Found Response": {
+      "main": [
+        [
+          {
+            "node": "Respond 404 (Request Not Found)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Awaiting Approval": {
+      "main": [
+        [
+          {
+            "node": "Insert Awaiting Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Awaiting Decision": {
+      "main": [
+        [
+          {
+            "node": "Respond Awaiting Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Awaiting Approval": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Rejection Audit": {
+      "main": [
+        [
+          {
+            "node": "Update Rejected Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "dc522baf-21a6-4813-b243-0a45f4edfadc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "14bba2a91fc475c81a987cdc97b0cf00d6b4bc63acccbd23a0a01491f553625b"
+  },
+  "nodeGroups": [],
+  "id": "w8SlKs3vqN6A4SpL",
+  "tags": []
+}
