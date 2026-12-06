@@ -77,8 +77,22 @@ export default function ReplenishmentRequests() {
   }, [])
 
   useEffect(() => {
-    void reload()
-  }, [reload])
+    let active = true
+    void fetchReplenishmentRequests()
+      .then(res => {
+        if (!active) return
+        setRequests(res.data)
+        setIsDemo(res.isDemo)
+        setError(null)
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load replenishment requests')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   function openEditor(req: BackendReplenishmentRequest) {
     setEditing(req)
@@ -126,7 +140,7 @@ export default function ReplenishmentRequests() {
   }
 
   if (loading) return <PageLoadingState label="Loading replenishment requests…" />
-  if (error) return <ErrorState message={error} onRetry={() => void reload()} />
+  if (error) return <ErrorState message={error} retry={() => void reload()} />
 
   const q = search.trim().toLowerCase()
   const filtered = requests.filter(r => {

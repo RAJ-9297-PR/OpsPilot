@@ -47,11 +47,25 @@ export default function AuditTrail() {
   }, [])
 
   useEffect(() => {
-    void reload()
-  }, [reload])
+    let active = true
+    void fetchAuditLog()
+      .then(res => {
+        if (!active) return
+        setEntries(res.data)
+        setIsDemo(res.isDemo)
+        setError(null)
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load audit log')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   if (loading) return <PageLoadingState label="Loading audit trail…" />
-  if (error) return <ErrorState message={error} onRetry={() => void reload()} />
+  if (error) return <ErrorState message={error} retry={() => void reload()} />
 
   const q = search.trim().toLowerCase()
   const filtered = entries.filter(e => {

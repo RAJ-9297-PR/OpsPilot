@@ -72,8 +72,23 @@ export default function OutcomeMonitoring() {
   }, [])
 
   useEffect(() => {
-    void reload()
-  }, [reload])
+    let active = true
+    void Promise.all([fetchOutcomes(), fetchReplenishmentRequests()])
+      .then(([outRes, reqRes]) => {
+        if (!active) return
+        setOutcomes(outRes.data)
+        setRequests(reqRes.data)
+        setIsDemo(outRes.isDemo)
+        setError(null)
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load outcomes')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   function handleSelectRequest(requestId: string) {
     const match = requests.find(r => r.request_id === requestId)
@@ -136,7 +151,7 @@ export default function OutcomeMonitoring() {
   }
 
   if (loading) return <PageLoadingState label="Loading outcome monitoring…" />
-  if (error) return <ErrorState message={error} onRetry={() => void reload()} />
+  if (error) return <ErrorState message={error} retry={() => void reload()} />
 
   const successCount = outcomes.filter(
     o => o.outcome_quality === 'SUCCESS' || o.outcome === 'SUCCESS'

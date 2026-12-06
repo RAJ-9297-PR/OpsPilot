@@ -42,11 +42,29 @@ export default function ExecutiveOverview() {
   }, [])
 
   useEffect(() => {
-    void reload()
-  }, [reload])
+    let active = true
+    void fetchExecutiveOverview()
+      .then(data => {
+        if (!active) return
+        setMetrics(data.metrics)
+        setTimeline(data.timeline)
+        setRiskDist(data.riskDist)
+        setOutcomeStats(data.outcomeStats)
+        setRecentDecisions(data.recentDecisions)
+        setIsDemo(data.isDemo)
+        setError(null)
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : 'Unknown error')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   if (loading) return <PageLoadingState label="Loading executive overview…" />
-  if (error) return <ErrorState message={error} onRetry={() => void reload()} />
+  if (error) return <ErrorState message={error} retry={() => void reload()} />
 
   return (
     <div className="space-y-6 animate-fade-in">

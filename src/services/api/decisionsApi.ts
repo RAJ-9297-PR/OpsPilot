@@ -121,15 +121,3 @@ const DEMO_DECISIONS: BackendDecision[] = [
   },
 ]
 
-const DEMO_REPLENISHMENT: BackendReplenishmentRequest[] = [
-  {
-    id: 19, request_id: 'REQ-384', case_id: 'CASE-1795944552241', bottleneck: 'inventory',
-    shortage_percent: 12,
-    recommended_action: 'Increase inventory levels to address shortage and stabilize processing time',
-    priority: 'Normal', approval_status: 'APPROVED', request_status: 'ORDER_PLACED',
-    created_at: '2026-11-29T09:29:30.663Z', updated_at: '2026-11-29T09:29:30.746Z',
-    createdAt: '2026-11-29 09:29:30.727', updatedAt: '2026-11-29 09:29:30.813',
-    update_reason: 'Mock replenishment order created successfully',
-  },
-]
-

@@ -147,19 +147,36 @@ export default function DecisionsApprovals() {
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
-  const load = useCallback(() => {
-    setLoading(true)
-    setError(null)
-    fetchDecisions()
-      .then(({ data, isDemo }) => {
-        setDecisions(data)
-        setIsDemo(isDemo)
-      })
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
+  const load = useCallback(async () => {
+    try {
+      const { data, isDemo } = await fetchDecisions()
+      setDecisions(data)
+      setIsDemo(isDemo)
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load decisions')
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let active = true
+    void fetchDecisions()
+      .then(({ data, isDemo }) => {
+        if (!active) return
+        setDecisions(data)
+        setIsDemo(isDemo)
+        setError(null)
+      })
+      .catch(e => {
+        if (active) setError(e instanceof Error ? e.message : 'Failed to load decisions')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   const filtered = decisions.filter(d => {
     if (filter === 'ALL') return true

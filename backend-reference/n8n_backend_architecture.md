@@ -1,7 +1,7 @@
 # OpsPilot — n8n Backend Architecture & Integration Analysis
 
-> **Document Status**: Authoritative Pre-Implementation Architecture Specification  
-> **Source Artifact**: `backend-reference/Backend OPSPILOT.json` (72-node consolidated workflow export)  
+> **Document Status**: Implemented Architecture Specification (Synced through Milestone 2F)  
+> **Source Artifact**: `backend-reference/Backend OPSPILOT.json` (79-node consolidated workflow export; original 72-node backup in `Backend OPSPILOT.original.backup.json`)  
 > **Scope**: Structural analysis, execution tracing, API contracts, data model, security, and frontend integration strategy.
 
 ---
@@ -756,12 +756,19 @@ server: {
 
 ---
 
-## 16. Unresolved Questions & Unverified Details
+## 17. Live Implementation & Stabilization Log (Milestones 2B–2F)
 
-1. **Wait Node Resumption URL in Production**:
-   In `Backend OPSPILOT.json`, the `Wait` node webhook ID is `1624172b-7768-4e91-b31c-1cde2615a0ec`. In n8n, wait resumption URLs are tied to the execution ID (e.g. `http://localhost:5678/webhook-waiting/<executionId>`). How does your team plan to surface this URL to the frontend Decisions table?
-2. **Table Query Strategy**:
-   Since the workflow has no GET endpoints for Data Tables, will you add GET webhook nodes in n8n, or use n8n's REST API (`/api/v1/data-tables/...`) with an API key?
-3. **Fixing Workflow Bugs**:
-   Do you want to fix the 4 identified bugs (specifically `IF Invalid Reference?` and `request_status` overwriting) inside your n8n workflow before connecting the frontend?
+All planned Milestone 2B–2F integrations and identified backend bugs have been implemented and verified against the live local stack (`n8n` + `Ollama qwen3:4b` + `read-server.cjs` + Vite proxy):
+
+1. **Workflow Stabilization (`Backend OPSPILOT.json`, expanded 72 → 79 nodes):**
+   - `IF Invalid Reference?` updated to check `$json.invalid_reference` (HTTP 404/409 verified with valid metric payloads).
+   - `Update Replenishment Request After Execution` fixed to map `request_status` (`ORDER_PLACED` verified in DB).
+   - `Update Replenishment Request` fixed to persist `updated_at` from `$('Validate Status Update').item.json.updated_at`.
+   - `Find Replenishment Request` configured with `alwaysOutputData: true` and `Respond to Webhook1` given `responseBody: "={{ $json }}"`, routing missing requests to `Prepare Not Found Response` → `Respond 404 (Request Not Found)` and returning full JSON on valid updates.
+   - Human-approval `Wait` branch upgraded with `Prepare Awaiting Approval` → `Insert Awaiting Decision` → `Respond Awaiting Approval` (`HTTP 202` + persisted signed `resume_url`), `add executions to database` converted to `upsert` on `case_id`, and rejection branch wired to `Insert Rejection Audit` → `Update Rejected Decision`.
+2. **Local Read Bridge (`backend-reference/read-server.cjs`, port `3002`):**
+   - Exposes read-only `GET /decisions`, `/replenishment-requests`, `/outcomes`, `/audit-log`, and `/health` from n8n's SQLite Data Tables via Vite proxy `/api/data`.
+   - Extracts signed `resume_url` for `AWAITING_APPROVAL` rows and normalizes `Execution_status` from the backend `Execution_statud` column.
+3. **Frontend Completion (`src/services/api/*`, `src/pages/*`):**
+   - All 7 pages (`ExecutiveOverview`, `AnalyzeOperation`, `DecisionsApprovals`, `ReplenishmentRequests`, `OutcomeMonitoring`, `AuditTrail`, `Settings`) are connected to the live backend with automatic demo fallback when `VITE_USE_DEMO_DATA=true` or offline.
 
