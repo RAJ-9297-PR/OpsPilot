@@ -1,37 +1,46 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { fetchAuditLog } from '@/services/api/auditApi'
 import type { BackendAuditEntry } from '@/types'
 import { PageLoadingState } from '@/components/shared/LoadingSpinner'
 import { EmptyState, ErrorState } from '@/components/shared/EmptyState'
+import { GlassModal, ScrollReveal, SegmentedFilterTabs, StatGlassGrid } from '@/components/shared/InteractivePrimitives'
+import { useToast } from '@/components/shared/toast'
+import { useRowKeyboardNav } from '@/components/shared/useRowKeyboardNav'
 import { cn, formatDateTime } from '@/lib/utils'
-import { ClipboardList, Database, Download, RefreshCw, Search } from 'lucide-react'
+import { ClipboardList, Download, RefreshCw, Search } from 'lucide-react'
 
 type EventFilter = 'ALL' | 'AI_DECISION' | 'APPROVAL' | 'EXECUTION' | 'OUTCOME'
 
 const EVENT_PILLS: EventFilter[] = ['ALL', 'AI_DECISION', 'APPROVAL', 'EXECUTION', 'OUTCOME']
 
 const TYPE_STYLE: Record<string, string> = {
-  AI_DECISION: 'bg-sky-100 text-sky-700',
-  APPROVAL:    'bg-amber-100 text-amber-700',
-  EXECUTION:   'bg-teal-100 text-teal-700',
-  OUTCOME:     'bg-indigo-100 text-indigo-700',
+  AI_DECISION: 'bg-[#3b82f6]/12 text-[#60a5fa] border border-[#3b82f6]/25',
+  APPROVAL:    'bg-[#eab308]/12 text-[#eab308] border border-[#eab308]/25',
+  EXECUTION:   'bg-white/[0.06] text-[#ededed] border border-white/[0.12]',
+  OUTCOME:     'bg-[#4cc38a]/12 text-[#4cc38a] border border-[#4cc38a]/25',
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  SUCCESS:         'bg-emerald-100 text-emerald-700',
-  APPROVED:        'bg-emerald-100 text-emerald-700',
-  REJECTED:        'bg-red-100 text-red-700',
-  FAILED:          'bg-red-100 text-red-700',
-  PARTIAL_SUCCESS: 'bg-amber-100 text-amber-700',
+  SUCCESS:         'bg-[#4cc38a]/12 text-[#4cc38a] border border-[#4cc38a]/25',
+  APPROVED:        'bg-[#4cc38a]/12 text-[#4cc38a] border border-[#4cc38a]/25',
+  REJECTED:        'bg-[#e5484d]/12 text-[#e5484d] border border-[#e5484d]/25',
+  FAILED:          'bg-[#e5484d]/12 text-[#e5484d] border border-[#e5484d]/25',
+  PARTIAL_SUCCESS: 'bg-[#eab308]/12 text-[#eab308] border border-[#eab308]/25',
 }
 
 export default function AuditTrail() {
+  const { showToast } = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [entries, setEntries] = useState<BackendAuditEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isDemo, setIsDemo] = useState(false)
   const [eventFilter, setEventFilter] = useState<EventFilter>('ALL')
-  const [search, setSearch] = useState('')
+  const urlQuery = searchParams.get('q') ?? ''
+  const [localSearch, setLocalSearch] = useState('')
+  const [selectedEntry, setSelectedEntry] = useState<BackendAuditEntry | null>(null)
+  const search = urlQuery || localSearch
 
   const reload = useCallback(async () => {
     try {
@@ -64,20 +73,33 @@ export default function AuditTrail() {
     return () => { active = false }
   }, [])
 
-  if (loading) return <PageLoadingState label="Loading audit trail…" />
-  if (error) return <ErrorState message={error} retry={() => void reload()} />
-
   const q = search.trim().toLowerCase()
   const filtered = entries.filter(e => {
     if (eventFilter !== 'ALL' && e.event_type !== eventFilter) return false
     if (!q) return true
     return (
-      e.audit_id.toLowerCase().includes(q) ||
-      e.case_id.toLowerCase().includes(q) ||
-      String(e.execution_id).toLowerCase().includes(q) ||
-      e.description.toLowerCase().includes(q)
+      String(e.audit_id ?? '').toLowerCase().includes(q) ||
+      String(e.case_id ?? '').toLowerCase().includes(q) ||
+      String(e.execution_id ?? '').toLowerCase().includes(q) ||
+      String(e.description ?? '').toLowerCase().includes(q)
     )
   })
+
+  const { activeIndex, setActiveIndex } = useRowKeyboardNav({
+    itemCount: filtered.length,
+    disabled: loading || Boolean(error) || Boolean(selectedEntry),
+    onActivate: idx => {
+      const target = filtered[idx]
+      if (target) setSelectedEntry(target)
+    },
+    onRefresh: () => {
+      showToast({ type: 'info', title: 'Refreshing audit log…' })
+      void reload()
+    },
+  })
+
+  if (loading) return <PageLoadingState label="Loading audit trail…" />
+  if (error) return <ErrorState message={error} retry={() => void reload()} />
 
   function exportCsv() {
     const header = ['timestamp', 'audit_id', 'case_id', 'execution_id', 'event_type', 'event_status', 'description']
@@ -96,138 +118,270 @@ export default function AuditTrail() {
     a.download = `opspilot-audit-log-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
+    showToast({
+      type: 'success',
+      title: 'Audit log exported',
+      description: `${filtered.length} entries saved to CSV`,
+    })
   }
 
   return (
-    <div className="space-y-4 animate-fade-in">
-      {isDemo && (
-        <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-700">
-          <Database size={14} />
-          <span>
-            <strong>DEMO DATA</strong> — Start <code className="text-xs bg-amber-100 px-1 rounded">backend-reference/read-server.cjs</code> to load live audit entries.
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+            Audit <span className="text-[#6e6e73]">Trail</span>
+          </h1>
+          <p className="text-xs text-[#6e6e73] mt-1">
+            Immutable compliance log across AI diagnostics, approvals, executions, and outcomes
+          </p>
+        </div>
+        {isDemo && (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/[0.08] bg-[#141418]/80 text-[11px] text-[#9e9ea4]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#9e9ea4]" aria-hidden="true" />
+            Preview Environment · Sample log
           </span>
-        </div>
-      )}
-
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-800">Audit Trail</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {filtered.length} of {entries.length} entries — sorted newest first
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Filter by case, audit ID, text…"
-                className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-teal-500 w-56"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={exportCsv}
-              disabled={filtered.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-xs text-slate-600 transition-colors"
-            >
-              <Download size={12} /> Export CSV
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void reload()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs text-slate-600 transition-colors"
-            >
-              <RefreshCw size={12} /> Refresh
-            </button>
-          </div>
-        </div>
-
-        {/* Event Type Tabs */}
-        <div className="flex gap-1 px-5 pt-3 pb-0 border-b border-slate-100 overflow-x-auto">
-          {EVENT_PILLS.map(pill => {
-            const count =
-              pill === 'ALL'
-                ? entries.length
-                : entries.filter(e => e.event_type === pill).length
-            return (
-              <button
-                key={pill}
-                type="button"
-                onClick={() => setEventFilter(pill)}
-                className={cn(
-                  'px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap',
-                  eventFilter === pill
-                    ? 'border-teal-500 text-teal-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-700'
-                )}
-              >
-                {pill} {count > 0 && <span className="ml-1 opacity-60">({count})</span>}
-              </button>
-            )
-          })}
-        </div>
-
-        {filtered.length === 0 ? (
-          <div className="py-14">
-            <EmptyState
-              title="No matching audit entries"
-              icon={<ClipboardList size={22} className="text-slate-400" />}
-            />
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm" role="table">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50">
-                  {['Timestamp', 'Audit ID', 'Case ID', 'Execution', 'Event Type', 'Status', 'Description'].map(h => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wide whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {filtered.map(e => (
-                  <tr key={e.audit_id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3 text-slate-400 whitespace-nowrap font-mono text-xs">
-                      {formatDateTime(e.timestamp || e.createdAt)}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
-                      {e.audit_id}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-teal-700 whitespace-nowrap">
-                      {e.case_id}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
-                      {e.execution_id}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={cn('inline-flex px-2 py-0.5 rounded-full text-xs font-mono font-medium', TYPE_STYLE[e.event_type] ?? 'bg-slate-100 text-slate-600')}>
-                        {e.event_type}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={cn('inline-flex px-2 py-0.5 rounded-full text-xs font-medium', STATUS_STYLE[e.event_status] ?? 'bg-slate-100 text-slate-600')}>
-                        {e.event_status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 text-xs max-w-md">
-                      <span className="line-clamp-2">{e.description}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         )}
       </div>
+
+      <ScrollReveal>
+        <StatGlassGrid
+          colsClass="grid-cols-2 sm:grid-cols-4"
+          items={[
+            {
+              id: 'all',
+              label: 'Audit events',
+              value: entries.length,
+              sublabel: 'Chronological',
+              tone: 'text-[#ededed]',
+              dotColor: '#ededed',
+              barPct: 100,
+              active: eventFilter === 'ALL',
+              onClick: () => setEventFilter('ALL'),
+              tooltip: {
+                subtitle: 'audit_log stream',
+                rows: [
+                  { label: 'AI events', value: `${entries.filter(x => x.event_type === 'AI_DECISION').length}`, dot: '#3b82f6' },
+                  { label: 'Outcomes', value: `${entries.filter(x => x.event_type === 'OUTCOME').length}`, dot: '#4cc38a' },
+                ],
+              },
+            },
+            {
+              id: 'ai',
+              label: 'AI diagnoses',
+              value: entries.filter(x => x.event_type === 'AI_DECISION').length,
+              sublabel: 'qwen3:4b',
+              tone: 'text-[#60a5fa]',
+              dotColor: '#3b82f6',
+              barPct: entries.length ? Math.round((entries.filter(x => x.event_type === 'AI_DECISION').length / entries.length) * 100) : 0,
+              active: eventFilter === 'AI_DECISION',
+              onClick: () => setEventFilter(eventFilter === 'AI_DECISION' ? 'ALL' : 'AI_DECISION'),
+              tooltip: {
+                subtitle: 'LLM trace logs',
+                rows: [
+                  { label: 'Share', value: `${entries.length ? Math.round((entries.filter(x => x.event_type === 'AI_DECISION').length / entries.length) * 100) : 0}%`, dot: '#3b82f6' },
+                  { label: 'Click to filter', value: 'AI_DECISION', dot: '#ededed' },
+                ],
+              },
+            },
+            {
+              id: 'approvals',
+              label: 'Human approvals',
+              value: entries.filter(x => x.event_type === 'APPROVAL').length,
+              sublabel: 'Wait resume',
+              tone: 'text-[#eab308]',
+              dotColor: '#eab308',
+              barPct: entries.length ? Math.round((entries.filter(x => x.event_type === 'APPROVAL').length / entries.length) * 100) : 0,
+              active: eventFilter === 'APPROVAL',
+              onClick: () => setEventFilter(eventFilter === 'APPROVAL' ? 'ALL' : 'APPROVAL'),
+              tooltip: {
+                subtitle: 'Reviewer actions',
+                rows: [
+                  { label: 'Approvals logged', value: `${entries.filter(x => x.event_type === 'APPROVAL').length}`, dot: '#eab308' },
+                  { label: 'Click to filter', value: 'APPROVAL', dot: '#ededed' },
+                ],
+              },
+            },
+            {
+              id: 'outcomes',
+              label: 'Outcome records',
+              value: entries.filter(x => x.event_type === 'OUTCOME').length,
+              sublabel: 'SLA checks',
+              tone: 'text-[#4cc38a]',
+              dotColor: '#4cc38a',
+              barPct: entries.length ? Math.round((entries.filter(x => x.event_type === 'OUTCOME').length / entries.length) * 100) : 0,
+              active: eventFilter === 'OUTCOME',
+              onClick: () => setEventFilter(eventFilter === 'OUTCOME' ? 'ALL' : 'OUTCOME'),
+              tooltip: {
+                subtitle: 'SLA verifications',
+                rows: [
+                  { label: 'Outcome logs', value: `${entries.filter(x => x.event_type === 'OUTCOME').length}`, dot: '#4cc38a' },
+                  { label: 'Click to filter', value: 'OUTCOME', dot: '#ededed' },
+                ],
+              },
+            },
+          ]}
+        />
+      </ScrollReveal>
+
+      <ScrollReveal delayMs={40}>
+        <div className="space-y-3">
+          <div className="card-surface card-spotlight overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-medium text-[#ededed]">Event log</h2>
+                <p className="text-xs text-[#6e6e73] mt-0.5 tabular-nums">
+                  {filtered.length} of {entries.length} entries, newest first
+                  <span className="hidden sm:inline text-[#52525b]"> · ↑↓ navigate · Enter open · R refresh</span>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6e6e73]" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={e => {
+                      const v = e.target.value
+                      setLocalSearch(v)
+                      if (urlQuery) setSearchParams({}, { replace: true })
+                    }}
+                    placeholder="Search"
+                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24] w-48"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={exportCsv}
+                  disabled={filtered.length === 0}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/[0.08] bg-[#232328] hover:border-white/[0.16] disabled:opacity-50 text-xs text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150"
+                >
+                  <Download size={13} strokeWidth={1.5} /> Export CSV
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void reload()}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/[0.08] bg-[#232328] hover:border-white/[0.16] text-xs text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150"
+                >
+                  <RefreshCw size={13} strokeWidth={1.5} /> Refresh
+                </button>
+              </div>
+            </div>
+
+            <SegmentedFilterTabs
+              tabs={EVENT_PILLS.map(pill => ({
+                key: pill,
+                label: pill === 'ALL' ? 'All' : pill,
+                count:
+                  pill === 'ALL'
+                    ? entries.length
+                    : entries.filter(e => e.event_type === pill).length,
+              }))}
+              activeKey={eventFilter}
+              onChange={setEventFilter}
+            />
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="card-surface">
+              <EmptyState
+                title="No matching audit entries"
+                icon={<ClipboardList size={18} strokeWidth={1.5} className="text-[#6e6e73]" />}
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto pb-1">
+              <div key={`${eventFilter}-${q}`} className="min-w-[920px] space-y-2" role="table">
+                <div
+                  className="grid grid-cols-[120px_190px_175px_105px_115px_95px_minmax(220px,1fr)] items-center gap-3 px-4 py-2 text-xs text-[#6e6e73]"
+                  role="row"
+                >
+                  {['Timestamp', 'Audit ID', 'Case ID', 'Execution', 'Event type', 'Status', 'Description'].map(h => (
+                    <span key={h} className="font-normal whitespace-nowrap" role="columnheader">
+                      {h}
+                    </span>
+                  ))}
+                </div>
+
+                {filtered.map((e, idx) => (
+                  <div
+                    key={e.audit_id}
+                    role="row"
+                    data-clickable
+                    data-row-index={idx}
+                    style={{ '--row-delay': `${Math.min(idx, 12) * 26}ms` } as React.CSSProperties}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => setSelectedEntry(e)}
+                    className={cn(
+                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[120px_190px_175px_105px_115px_95px_minmax(220px,1fr)] items-center gap-3 px-4 py-3 cursor-pointer text-sm',
+                      idx === activeIndex && 'border-white/[0.28] bg-white/[0.06] ring-1 ring-white/[0.18]'
+                    )}
+                  >
+                    <span className="text-[#6e6e73] whitespace-nowrap font-mono text-xs tabular-nums" role="cell">
+                      {formatDateTime(e.timestamp || e.createdAt)}
+                    </span>
+                    <span className="font-mono text-xs text-[#9e9ea4] whitespace-nowrap truncate" role="cell">
+                      {e.audit_id}
+                    </span>
+                    <span className="font-mono text-xs text-[#ededed] whitespace-nowrap truncate" role="cell">
+                      {e.case_id}
+                    </span>
+                    <span className="font-mono text-xs text-[#6e6e73] whitespace-nowrap truncate" role="cell">
+                      {e.execution_id}
+                    </span>
+                    <span className="whitespace-nowrap" role="cell">
+                      <span className={cn('inline-flex px-2 py-0.5 rounded-md text-[11px] font-mono font-medium', TYPE_STYLE[e.event_type] ?? 'bg-white/[0.06] text-[#9e9ea4]')}>
+                        {e.event_type}
+                      </span>
+                    </span>
+                    <span className="whitespace-nowrap" role="cell">
+                      <span className={cn('inline-flex px-2 py-0.5 rounded-md text-[11px] font-medium', STATUS_STYLE[e.event_status] ?? 'bg-white/[0.06] text-[#9e9ea4]')}>
+                        {e.event_status}
+                      </span>
+                    </span>
+                    <span className="text-[#9e9ea4] text-xs line-clamp-2" role="cell">
+                      {e.description}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </ScrollReveal>
+
+      <GlassModal
+        open={Boolean(selectedEntry)}
+        onClose={() => setSelectedEntry(null)}
+        title={selectedEntry?.audit_id ?? 'Audit event'}
+        subtitle={selectedEntry ? `${selectedEntry.case_id} · Exec ${selectedEntry.execution_id}` : undefined}
+        maxWidth="max-w-lg"
+      >
+        {selectedEntry && (
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+              <div className="flex items-center gap-2">
+                <span className={cn('inline-flex px-2 py-0.5 rounded-md text-[11px] font-mono font-medium', TYPE_STYLE[selectedEntry.event_type] ?? 'bg-white/[0.06] text-[#9e9ea4]')}>
+                  {selectedEntry.event_type}
+                </span>
+                <span className={cn('inline-flex px-2 py-0.5 rounded-md text-[11px] font-medium', STATUS_STYLE[selectedEntry.event_status] ?? 'bg-white/[0.06] text-[#9e9ea4]')}>
+                  {selectedEntry.event_status}
+                </span>
+              </div>
+              <span className="font-mono text-[#6e6e73] tabular-nums">
+                {formatDateTime(selectedEntry.timestamp || selectedEntry.createdAt)}
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#141416]/75 border border-white/[0.08] leading-relaxed text-[#ededed]">
+              {selectedEntry.description}
+            </div>
+          </div>
+        )}
+      </GlassModal>
     </div>
   )
 }

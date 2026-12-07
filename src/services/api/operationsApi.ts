@@ -9,6 +9,7 @@
  */
 
 import type { OperationAnalysisFormInput, BackendOperationDecision } from '@/types'
+import { isHtmlFallbackResponse } from './apiClient'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/n8n'
 const USE_DEMO_DATA = import.meta.env.VITE_USE_DEMO_DATA === 'true'
@@ -53,23 +54,48 @@ export async function submitOperationAnalysis(
       body: JSON.stringify(payload),
     })
 
+    const rawText = await response.text()
+
+    if (isHtmlFallbackResponse(response, rawText)) {
+      throw new Error(
+        'Backend webhook endpoint is not connected in this hosted preview environment.'
+      )
+    }
+
     if (!response.ok) {
-      const errorText = await response.text()
       let parsedError: string | null = null
       try {
-        const errorJson = JSON.parse(errorText)
-        parsedError = errorJson.message || errorJson.error || errorJson.error_code
+        const errorJson = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null
+        parsedError =
+          (errorJson?.message as string | undefined) ||
+          (errorJson?.error as string | undefined) ||
+          (errorJson?.error_code as string | undefined) ||
+          null
       } catch {
         // Not JSON
       }
 
+      const detail = rawText.trim() ? `: ${rawText.trim().slice(0, 150)}` : ' (empty response body)'
       throw new Error(
         parsedError ||
-        `Backend request failed with status ${response.status} (${response.statusText}): ${errorText.slice(0, 150)}`
+          `Backend request failed with HTTP ${response.status} (${response.statusText || 'Error'})${detail}`
       )
     }
 
-    const data = await response.json()
+    if (!rawText.trim()) {
+      throw new Error(
+        'n8n returned an empty response body. Verify that Ollama (127.0.0.1:11434) and the operations webhook workflow are running.'
+      )
+    }
+
+    let data: Record<string, unknown>
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>
+    } catch {
+      throw new Error(
+        `Backend returned a non-JSON response: ${rawText.trim().slice(0, 120)}`
+      )
+    }
     return normalizeOperationDecision(data)
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown communication error'

@@ -12,16 +12,24 @@
  */
 
 import type { BackendDecision } from '@/types'
-import { fetchTableRows, N8N_BASE_URL } from './apiClient'
+import { fetchTableRows, isHtmlFallbackResponse, N8N_BASE_URL, USE_DEMO_DATA } from './apiClient'
+import { DEMO_DECISIONS_STORE_KEY, loadDemoMap, saveDemoMap } from './demoSessionStore'
 export { fetchReplenishmentRequests } from './replenishmentApi'
+
+// Session-scoped demo mutations so Approve/Reject persist across reloads in Demo Mode
+const demoDecisionOverrides = loadDemoMap<Partial<BackendDecision>>(DEMO_DECISIONS_STORE_KEY)
 
 // ─── Decisions ──────────────────────────────────────────────────────────────
 
 export async function fetchDecisions(): Promise<{ data: BackendDecision[]; isDemo: boolean }> {
-  return fetchTableRows('decisions', DEMO_DECISIONS, row => ({
-    ...row,
-    Execution_status: row.Execution_status ?? row.Execution_statud,
-  }))
+  return fetchTableRows('decisions', DEMO_DECISIONS, row => {
+    const override = USE_DEMO_DATA ? demoDecisionOverrides.get(row.case_id) : undefined
+    return {
+      ...row,
+      ...(override ?? {}),
+      Execution_status: override?.Execution_status ?? row.Execution_status ?? row.Execution_statud,
+    }
+  })
 }
 
 // ─── Approval Actions ───────────────────────────────────────────────────────
@@ -58,6 +66,17 @@ export async function approveDecision(
   caseId: string,
   resumeUrl?: string | null
 ): Promise<void> {
+  if (USE_DEMO_DATA) {
+    await new Promise(r => setTimeout(r, 450))
+    demoDecisionOverrides.set(caseId, {
+      Approval_status: 'APPROVED',
+      Execution_status: 'EXECUTED',
+      updatedAt: new Date().toISOString(),
+    })
+    saveDemoMap(DEMO_DECISIONS_STORE_KEY, demoDecisionOverrides)
+    return
+  }
+
   const url = buildWaitResumeUrl(
     executionId,
     { approval: 'approved', case_id: caseId, approved_by: 'OpsPilot UI' },
@@ -67,8 +86,11 @@ export async function approveDecision(
     method: 'GET',
     signal: AbortSignal.timeout(15000),
   })
+  const text = await res.text()
+  if (isHtmlFallbackResponse(res, text)) {
+    throw new Error('Approval failed: backend webhook unavailable (received HTML fallback)')
+  }
   if (!res.ok) {
-    const text = await res.text()
     throw new Error(`Approval failed (${res.status}): ${text.slice(0, 200)}`)
   }
 }
@@ -79,6 +101,17 @@ export async function rejectDecision(
   reason: string,
   resumeUrl?: string | null
 ): Promise<void> {
+  if (USE_DEMO_DATA) {
+    await new Promise(r => setTimeout(r, 450))
+    demoDecisionOverrides.set(caseId, {
+      Approval_status: 'REJECTED',
+      Execution_status: 'CANCELLED',
+      updatedAt: new Date().toISOString(),
+    })
+    saveDemoMap(DEMO_DECISIONS_STORE_KEY, demoDecisionOverrides)
+    return
+  }
+
   const url = buildWaitResumeUrl(
     executionId,
     { approval: 'rejected', case_id: caseId, rejected_by: 'OpsPilot UI', reason },
@@ -88,8 +121,11 @@ export async function rejectDecision(
     method: 'GET',
     signal: AbortSignal.timeout(15000),
   })
+  const text = await res.text()
+  if (isHtmlFallbackResponse(res, text)) {
+    throw new Error('Rejection failed: backend webhook unavailable (received HTML fallback)')
+  }
   if (!res.ok) {
-    const text = await res.text()
     throw new Error(`Rejection failed (${res.status}): ${text.slice(0, 200)}`)
   }
 }
@@ -97,6 +133,28 @@ export async function rejectDecision(
 // ─── Demo fixtures (derived from actual DB column names) ───────────────────
 
 const DEMO_DECISIONS: BackendDecision[] = [
+  {
+    id: 45, case_id: 'CASE-1796601420815', Bottleneck: 'inventory', severity: 'High',
+    Root_cause: 'inventory_shortage_percent:18.4% exceeds 10% threshold across Sector B SKUs',
+    Business_impact: '18.4% stockout risk on high-velocity fulfillment lines',
+    recommended_action: 'Trigger expedited replenishment order (450 units) from primary regional hub',
+    Confidence: 0.91, risk_level: 'High', action_risk: 'Medium',
+    Approval_status: 'AWAITING_APPROVAL', Execution_statud: 'WAITING_APPROVAL',
+    executed_at: '', createdAt: '2026-12-07T08:15:12.000Z',
+    updatedAt: '2026-12-07T08:15:12.000Z', Execution_id: '402',
+    action_type: 'EXPEDITED_RESTOCK', action_id: undefined, action_status: undefined,
+  },
+  {
+    id: 44, case_id: 'CASE-1796602190442', Bottleneck: 'processing_delay', severity: 'Critical',
+    Root_cause: 'avg_processing_time:46m exceeds 30m SLA target (+53.3%) with 78% staff availability',
+    Business_impact: 'Cycle time SLA breach impacting same-day dispatch cutoff',
+    recommended_action: 'Reallocate 2 cross-trained operators from receiving bay to packing line B',
+    Confidence: 0.88, risk_level: 'High', action_risk: 'High',
+    Approval_status: 'AWAITING_APPROVAL', Execution_statud: 'WAITING_APPROVAL',
+    executed_at: '', createdAt: '2026-12-07T07:42:05.000Z',
+    updatedAt: '2026-12-07T07:42:05.000Z', Execution_id: '403',
+    action_type: 'REALLOCATE_SHIFT_CREW', action_id: undefined, action_status: undefined,
+  },
   {
     id: 43, case_id: 'CASE-1795944552241', Bottleneck: 'inventory', severity: 'Medium',
     Root_cause: 'inventory_shortage_percent:12% exceeds normal threshold',

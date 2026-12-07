@@ -1,4 +1,5 @@
 import { fetchTableRows, sendWebhookJson, USE_DEMO_DATA } from './apiClient'
+import { DEMO_REPLENISHMENT_STORE_KEY, loadDemoMap, saveDemoMap } from './demoSessionStore'
 import type { BackendReplenishmentRequest, ReplenishmentStatusValue } from '@/types'
 
 export const ALLOWED_REPLENISHMENT_STATUSES: ReplenishmentStatusValue[] = [
@@ -25,12 +26,18 @@ export interface UpdateReplenishmentStatusResponse {
   message: string
 }
 
+// Session-scoped demo overrides so status updates persist across reloads in Demo Mode
+const demoRequestOverrides = loadDemoMap<Partial<BackendReplenishmentRequest>>(DEMO_REPLENISHMENT_STORE_KEY)
+
 /** Fetch live replenishment requests from n8n Data Table via read-server. */
 export async function fetchReplenishmentRequests(): Promise<{
   data: BackendReplenishmentRequest[]
   isDemo: boolean
 }> {
-  return fetchTableRows('replenishment-requests', DEMO_REPLENISHMENT_ROWS)
+  return fetchTableRows('replenishment-requests', DEMO_REPLENISHMENT_ROWS, row => {
+    const override = USE_DEMO_DATA ? demoRequestOverrides.get(row.request_id) : undefined
+    return override ? { ...row, ...override } : row
+  })
 }
 
 /**
@@ -42,11 +49,19 @@ export async function updateReplenishmentStatus(
 ): Promise<UpdateReplenishmentStatusResponse> {
   if (USE_DEMO_DATA) {
     await new Promise(r => setTimeout(r, 500))
+    const now = new Date().toISOString()
+    demoRequestOverrides.set(input.request_id, {
+      request_status: input.request_status,
+      update_reason: input.update_reason,
+      updated_at: now,
+      updatedAt: now,
+    })
+    saveDemoMap(DEMO_REPLENISHMENT_STORE_KEY, demoRequestOverrides)
     return {
       success: true,
       request_id: input.request_id,
       request_status: input.request_status,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
       message: 'Simulated demo replenishment status update',
     }
   }

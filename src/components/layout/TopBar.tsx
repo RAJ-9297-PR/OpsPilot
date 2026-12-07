@@ -1,64 +1,68 @@
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { DemoBanner } from '@/components/shared/DemoBanner'
-import { Bell, User } from 'lucide-react'
+import {
+  CheckSquare,
+  ClipboardList,
+  FlaskConical,
+  LayoutGrid,
+  LineChart,
+  Menu,
+  PackageOpen,
+  Plus,
+  Settings,
+  Workflow,
+} from 'lucide-react'
 
-const pageTitles: Record<string, { title: string; subtitle: string }> = {
-  '/':              { title: 'Executive Overview',    subtitle: 'Operational health at a glance'          },
-  '/analyze':       { title: 'Analyze Operation',     subtitle: 'Submit an operation for AI-assisted review' },
-  '/decisions':     { title: 'Decisions & Approvals', subtitle: 'Governance queue and decision log'       },
-  '/replenishment': { title: 'Replenishment Requests', subtitle: 'Inventory and procurement management'   },
-  '/outcomes':      { title: 'Outcome Monitoring',    subtitle: 'Post-execution performance tracking'     },
-  '/audit':         { title: 'Audit Trail',           subtitle: 'Full activity log for compliance'        },
-  '/settings':      { title: 'Settings',              subtitle: 'Platform configuration'                  },
+const routeMeta: Record<string, { label: string; icon: React.ElementType }> = {
+  '/':              { label: 'Overview',              icon: LayoutGrid },
+  '/analyze':       { label: 'Analyze operation',     icon: FlaskConical },
+  '/decisions':     { label: 'Decisions & approvals', icon: CheckSquare },
+  '/replenishment': { label: 'Replenishment',         icon: PackageOpen },
+  '/outcomes':      { label: 'Outcome monitoring',    icon: LineChart },
+  '/audit':         { label: 'Audit trail',           icon: ClipboardList },
+  '/architecture':  { label: 'Backend & workflow',    icon: Workflow },
+  '/settings':      { label: 'Settings',              icon: Settings },
 }
 
-/**
- * TopBar — fixed header bar for each page.
- * Shows the page title, the demo banner (always), and a placeholder
- * for future user profile / notifications.
- */
-export function TopBar() {
+interface TopBarProps {
+  onOpenMobileMenu?: () => void
+}
+
+export function TopBar({ onOpenMobileMenu }: TopBarProps) {
   const { pathname } = useLocation()
-  const page = pageTitles[pathname] ?? { title: 'OpsPilot', subtitle: '' }
+  const meta = routeMeta[pathname] ?? { label: 'OpsPilot', icon: LayoutGrid }
+  const Icon = meta.icon
 
   return (
     <header
-      className="sticky top-0 z-20 flex items-center justify-between
-                 px-6 py-4 bg-white border-b border-slate-200"
+      className="flex items-center justify-between gap-4 px-5 sm:px-6 pt-3.5 pb-1.5 bg-transparent flex-shrink-0"
       role="banner"
     >
-      {/* Page identity */}
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900 leading-tight">{page.title}</h1>
-        {page.subtitle && (
-          <p className="text-xs text-slate-500 mt-0.5">{page.subtitle}</p>
-        )}
+      <div className="flex items-center gap-2.5 text-xs text-[#9e9ea4]">
+        <button
+          type="button"
+          onClick={onOpenMobileMenu}
+          className="lg:hidden w-8 h-8 flex items-center justify-center rounded-lg bg-[#1A1A1D]/80 backdrop-blur-md border border-white/[0.08] text-[#9e9ea4] hover:text-[#ededed]"
+          aria-label="Open navigation menu"
+        >
+          <Menu size={16} strokeWidth={1.5} />
+        </button>
+        <Icon size={14} strokeWidth={1.5} className="text-[#6e6e73]" aria-hidden="true" />
+        <span className="font-normal">{meta.label}</span>
       </div>
 
-      {/* Right-side controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <DemoBanner />
-
-        {/* Notification bell — placeholder for future implementation */}
-        <button
-          className="relative w-9 h-9 flex items-center justify-center rounded-lg
-                     hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors"
-          aria-label="Notifications (coming soon)"
-          title="Notifications"
-        >
-          <Bell size={18} aria-hidden="true" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-teal-500" aria-hidden="true" />
-        </button>
-
-        {/* User avatar — placeholder */}
-        <button
-          className="w-9 h-9 rounded-full bg-navy-700 flex items-center justify-center
-                     hover:ring-2 hover:ring-teal-400 transition-all"
-          aria-label="User profile (coming soon)"
-          title="User profile"
-        >
-          <User size={16} className="text-white" aria-hidden="true" />
-        </button>
+        {pathname !== '/analyze' && (
+          <Link
+            to="/analyze"
+            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg
+                       bg-[#ededed] hover:bg-white text-[#111113] text-xs font-medium transition-colors duration-150"
+          >
+            <Plus size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span>Analyze</span>
+          </Link>
+        )}
       </div>
     </header>
   )

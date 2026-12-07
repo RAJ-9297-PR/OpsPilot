@@ -23,6 +23,9 @@ export interface ExecutiveOverviewData {
   riskDist: ChartDataPoint[]
   outcomeStats: ChartDataPoint[]
   recentDecisions: BackendDecision[]
+  decisions: BackendDecision[]
+  replenishments: BackendReplenishmentRequest[]
+  outcomes: BackendOutcomeRecord[]
   isDemo: boolean
 }
 
@@ -207,6 +210,9 @@ export async function fetchExecutiveOverview(): Promise<ExecutiveOverviewData> {
       riskDist: r,
       outcomeStats: o,
       recentDecisions: decRes.data.slice(0, 5),
+      decisions: decRes.data,
+      replenishments: repRes.data,
+      outcomes: outRes.data,
       isDemo: true,
     }
   }
@@ -217,6 +223,9 @@ export async function fetchExecutiveOverview(): Promise<ExecutiveOverviewData> {
     riskDist: buildRiskDistribution(decRes.data),
     outcomeStats: buildOutcomeStats(outRes.data),
     recentDecisions: decRes.data.slice(0, 5),
+    decisions: decRes.data,
+    replenishments: repRes.data,
+    outcomes: outRes.data,
     isDemo: false,
   }
 }

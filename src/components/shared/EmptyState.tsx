@@ -11,7 +11,7 @@ interface EmptyStateProps {
 
 export function EmptyState({
   title = 'No data available',
-  description = 'There is nothing to display here yet.',
+  description = 'There is nothing to display here yet',
   icon,
   action,
   className,
@@ -19,16 +19,16 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center text-center py-16 px-6',
+        'flex flex-col items-center justify-center text-center py-14 px-6',
         className
       )}
       role="status"
     >
-      <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mb-4">
-        {icon ?? <AlertCircle className="text-slate-400" size={22} aria-hidden="true" />}
+      <div className="w-10 h-10 rounded-xl bg-[#232328] border border-white/[0.08] flex items-center justify-center mb-3">
+        {icon ?? <AlertCircle className="text-[#6e6e73]" size={18} strokeWidth={1.5} aria-hidden="true" />}
       </div>
-      <h3 className="text-sm font-semibold text-slate-700 mb-1">{title}</h3>
-      <p className="text-xs text-slate-400 max-w-xs">{description}</p>
+      <h3 className="text-sm font-medium text-[#ededed] mb-1">{title}</h3>
+      <p className="text-xs text-[#6e6e73] max-w-xs leading-relaxed">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   )
@@ -39,16 +39,19 @@ interface ErrorStateProps {
   retry?: () => void
 }
 
-export function ErrorState({ message = 'Something went wrong.', retry }: ErrorStateProps) {
+export function ErrorState({ message = 'Something went wrong', retry }: ErrorStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center" role="alert">
-      <AlertCircle className="text-danger-500 mb-3" size={28} />
-      <p className="text-sm text-slate-700 font-medium mb-1">Error loading data</p>
-      <p className="text-xs text-slate-400 mb-4">{message}</p>
+    <div className="card-surface flex flex-col items-center justify-center py-14 px-6 text-center" role="alert">
+      <div className="w-10 h-10 rounded-xl bg-[#e5484d]/12 border border-[#e5484d]/25 flex items-center justify-center mb-3">
+        <AlertCircle className="text-[#e5484d]" size={18} strokeWidth={1.5} />
+      </div>
+      <p className="text-sm text-[#ededed] font-medium mb-1">Error loading data</p>
+      <p className="text-xs text-[#6e6e73] mb-4 max-w-md">{message}</p>
       {retry && (
         <button
+          type="button"
           onClick={retry}
-          className="text-xs text-teal-600 underline hover:text-teal-800 transition-colors"
+          className="h-8 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#111113] text-xs font-medium transition-colors duration-150"
         >
           Try again
         </button>

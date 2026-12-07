@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   ALLOWED_REPLENISHMENT_STATUSES,
   fetchReplenishmentRequests,
@@ -7,41 +8,23 @@ import {
 import type { BackendReplenishmentRequest, ReplenishmentStatusValue } from '@/types'
 import { PageLoadingState } from '@/components/shared/LoadingSpinner'
 import { EmptyState, ErrorState } from '@/components/shared/EmptyState'
-import { formatDateTime } from '@/lib/utils'
+import { GlassModal, ScrollReveal, SegmentedFilterTabs, StatGlassGrid } from '@/components/shared/InteractivePrimitives'
+import { useToast } from '@/components/shared/toast'
+import { useRowKeyboardNav } from '@/components/shared/useRowKeyboardNav'
+import { cn, formatDateTime, replenishmentStatusStyle, severityPillStyle } from '@/lib/utils'
 import {
-  AlertCircle,
-  CheckCircle2,
-  Database,
   Edit3,
   PackageOpen,
   RefreshCw,
   Search,
-  X,
 } from 'lucide-react'
 
 type StatusFilter = 'ALL' | ReplenishmentStatusValue
 
-const STATUS_STYLE: Record<string, string> = {
-  CREATED:      'bg-slate-100 text-slate-700 border border-slate-200',
-  ORDER_PLACED: 'bg-sky-100 text-sky-700 border border-sky-200',
-  IN_PROGRESS:  'bg-amber-100 text-amber-700 border border-amber-200',
-  RECEIVED:     'bg-indigo-100 text-indigo-700 border border-indigo-200',
-  COMPLETED:    'bg-emerald-100 text-emerald-700 border border-emerald-200',
-  CANCELLED:    'bg-slate-100 text-slate-500 border border-slate-200',
-  REJECTED:     'bg-red-100 text-red-700 border border-red-200',
-}
-
-const PRIORITY_STYLE: Record<string, string> = {
-  Low:      'bg-slate-100 text-slate-600',
-  Normal:   'bg-sky-50 text-sky-700',
-  High:     'bg-orange-100 text-orange-700',
-  Critical: 'bg-red-100 text-red-700 font-semibold',
-}
-
 const FILTER_TABS: Array<{ key: StatusFilter; label: string }> = [
   { key: 'ALL',          label: 'All' },
-  { key: 'ORDER_PLACED', label: 'Order Placed' },
-  { key: 'IN_PROGRESS',  label: 'In Progress' },
+  { key: 'ORDER_PLACED', label: 'Order placed' },
+  { key: 'IN_PROGRESS',  label: 'In progress' },
   { key: 'RECEIVED',     label: 'Received' },
   { key: 'COMPLETED',    label: 'Completed' },
   { key: 'REJECTED',     label: 'Rejected' },
@@ -49,19 +32,21 @@ const FILTER_TABS: Array<{ key: StatusFilter; label: string }> = [
 ]
 
 export default function ReplenishmentRequests() {
+  const { showToast } = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [requests, setRequests] = useState<BackendReplenishmentRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isDemo, setIsDemo] = useState(false)
   const [filter, setFilter] = useState<StatusFilter>('ALL')
-  const [search, setSearch] = useState('')
+  const urlQuery = searchParams.get('q') ?? ''
+  const [localSearch, setLocalSearch] = useState('')
+  const search = urlQuery || localSearch
 
-  // Update-status editor state
   const [editing, setEditing] = useState<BackendReplenishmentRequest | null>(null)
   const [nextStatus, setNextStatus] = useState<ReplenishmentStatusValue>('IN_PROGRESS')
   const [updateReason, setUpdateReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const reload = useCallback(async () => {
     try {
@@ -104,55 +89,72 @@ export default function ReplenishmentRequests() {
         : 'COMPLETED'
     setNextStatus(fallbackNext)
     setUpdateReason('')
-    setFeedback(null)
   }
 
   async function handleStatusSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!editing) return
     if (!updateReason.trim()) {
-      setFeedback({ type: 'error', text: 'Update reason is required by n8n workflow validation.' })
+      showToast({
+        type: 'error',
+        title: 'Update reason required',
+        description: 'Enter a brief note for n8n workflow validation',
+      })
       return
     }
 
     setSubmitting(true)
-    setFeedback(null)
     try {
       const resp = await updateReplenishmentStatus({
         request_id: editing.request_id,
         request_status: nextStatus,
         update_reason: updateReason.trim(),
       })
-      setFeedback({
+      showToast({
         type: 'success',
-        text: `${resp.request_id} updated to ${resp.request_status}.`,
+        title: `${resp.request_id} → ${resp.request_status}`,
+        description: updateReason.trim(),
       })
       setEditing(null)
       await reload()
     } catch (err) {
-      setFeedback({
+      showToast({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Status update failed',
+        title: 'Status update failed',
+        description: err instanceof Error ? err.message : 'Could not update request',
       })
     } finally {
       setSubmitting(false)
     }
   }
 
-  if (loading) return <PageLoadingState label="Loading replenishment requests…" />
-  if (error) return <ErrorState message={error} retry={() => void reload()} />
-
   const q = search.trim().toLowerCase()
   const filtered = requests.filter(r => {
     if (filter !== 'ALL' && r.request_status !== filter) return false
     if (!q) return true
     return (
-      r.request_id.toLowerCase().includes(q) ||
-      r.case_id.toLowerCase().includes(q) ||
-      r.bottleneck.toLowerCase().includes(q) ||
-      r.recommended_action.toLowerCase().includes(q)
+      String(r.request_id ?? '').toLowerCase().includes(q) ||
+      String(r.case_id ?? '').toLowerCase().includes(q) ||
+      String(r.bottleneck ?? '').toLowerCase().includes(q) ||
+      String(r.recommended_action ?? '').toLowerCase().includes(q)
     )
   })
+
+  const { activeIndex, setActiveIndex } = useRowKeyboardNav({
+    itemCount: filtered.length,
+    disabled: loading || Boolean(error) || Boolean(editing),
+    onActivate: idx => {
+      const target = filtered[idx]
+      if (target) openEditor(target)
+    },
+    onRefresh: () => {
+      showToast({ type: 'info', title: 'Refreshing replenishment queue…' })
+      void reload()
+    },
+  })
+
+  if (loading) return <PageLoadingState label="Loading replenishment requests…" />
+  if (error) return <ErrorState message={error} retry={() => void reload()} />
 
   const openCount = requests.filter(
     r => !['COMPLETED', 'CANCELLED', 'REJECTED'].includes(r.request_status)
@@ -164,246 +166,318 @@ export default function ReplenishmentRequests() {
     : 0
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      {isDemo && (
-        <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-700">
-          <Database size={14} />
-          <span>
-            <strong>DEMO DATA</strong> — Start <code className="text-xs bg-amber-100 px-1 rounded">backend-reference/read-server.cjs</code> to inspect live replenishment records.
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+            Replenishment <span className="text-[#6e6e73]">Requests</span>
+          </h1>
+          <p className="text-xs text-[#6e6e73] mt-1">
+            Inventory procurement lifecycle synced with n8n status transitions
+          </p>
+        </div>
+        {isDemo && (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/[0.08] bg-[#141418]/80 text-[11px] text-[#9e9ea4]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#9e9ea4]" aria-hidden="true" />
+            Preview Environment · Simulated lifecycle
           </span>
-        </div>
-      )}
-
-      {feedback && (
-        <div
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              : 'bg-red-50 border-red-200 text-red-700'
-          }`}
-          role="status"
-        >
-          {feedback.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-          <span>{feedback.text}</span>
-        </div>
-      )}
-
-      {/* Summary KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {[
-          { label: 'Total Requests', value: requests.length, color: 'text-slate-800' },
-          { label: 'Active / Open', value: openCount, color: 'text-teal-600' },
-          { label: 'Order Placed', value: orderPlacedCount, color: 'text-sky-600' },
-          { label: 'Completed', value: completedCount, color: 'text-emerald-600' },
-          { label: 'Avg Shortage', value: `${avgShortage}%`, color: 'text-amber-600' },
-        ].map(card => (
-          <div key={card.label} className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <p className="text-xs text-slate-400 font-medium">{card.label}</p>
-            <p className={`text-2xl font-bold mt-0.5 ${card.color}`}>{card.value}</p>
-          </div>
-        ))}
+        )}
       </div>
 
-      {/* Inline Status Update Drawer */}
-      {editing && (
-        <form
-          onSubmit={handleStatusSubmit}
-          className="bg-white rounded-xl border border-teal-200 p-5 shadow-sm space-y-4"
-        >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">
-                Update Replenishment Status — <span className="font-mono text-teal-700">{editing.request_id}</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Case <span className="font-mono">{editing.case_id}</span> · Current status:{' '}
-                <strong>{editing.request_status}</strong>
-              </p>
+      <ScrollReveal>
+        <StatGlassGrid
+          colsClass="grid-cols-2 sm:grid-cols-5"
+          items={[
+            {
+              id: 'all',
+              label: 'Total requests',
+              value: requests.length,
+              sublabel: 'All statuses',
+              tone: 'text-[#ededed]',
+              dotColor: '#ededed',
+              barPct: 100,
+              active: filter === 'ALL',
+              onClick: () => setFilter('ALL'),
+              tooltip: {
+                subtitle: 'replenishment_requests',
+                rows: [
+                  { label: 'Open active', value: `${openCount}`, dot: '#3b82f6' },
+                  { label: 'Completed', value: `${completedCount}`, dot: '#4cc38a' },
+                ],
+              },
+            },
+            {
+              id: 'open',
+              label: 'Open queue',
+              value: openCount,
+              sublabel: `${requests.length ? Math.round((openCount / requests.length) * 100) : 0}% active`,
+              tone: 'text-[#60a5fa]',
+              dotColor: '#3b82f6',
+              barPct: requests.length ? Math.round((openCount / requests.length) * 100) : 0,
+              active: filter === 'CREATED',
+              onClick: () => setFilter(filter === 'CREATED' ? 'ALL' : 'CREATED'),
+              tooltip: {
+                subtitle: 'In-flight restock',
+                rows: [
+                  { label: 'Unclosed POs', value: `${openCount}`, dot: '#3b82f6' },
+                  { label: 'Click to view', value: 'CREATED', dot: '#eab308' },
+                ],
+              },
+            },
+            {
+              id: 'order-placed',
+              label: 'Order placed',
+              value: orderPlacedCount,
+              sublabel: `${requests.length ? Math.round((orderPlacedCount / requests.length) * 100) : 0}% share`,
+              tone: 'text-[#ededed]',
+              dotColor: '#a855f7',
+              barPct: requests.length ? Math.round((orderPlacedCount / requests.length) * 100) : 0,
+              active: filter === 'ORDER_PLACED',
+              onClick: () => setFilter(filter === 'ORDER_PLACED' ? 'ALL' : 'ORDER_PLACED'),
+              tooltip: {
+                subtitle: 'Supplier PO dispatched',
+                rows: [
+                  { label: 'Orders placed', value: `${orderPlacedCount}`, dot: '#a855f7' },
+                  { label: 'Awaiting dock', value: `${orderPlacedCount}`, dot: '#eab308' },
+                ],
+              },
+            },
+            {
+              id: 'completed',
+              label: 'Completed',
+              value: completedCount,
+              sublabel: `${requests.length ? Math.round((completedCount / requests.length) * 100) : 0}% closed`,
+              tone: 'text-[#4cc38a]',
+              dotColor: '#4cc38a',
+              barPct: requests.length ? Math.round((completedCount / requests.length) * 100) : 0,
+              active: filter === 'COMPLETED',
+              onClick: () => setFilter(filter === 'COMPLETED' ? 'ALL' : 'COMPLETED'),
+              tooltip: {
+                subtitle: 'Fulfilled & verified',
+                rows: [
+                  { label: 'Closed POs', value: `${completedCount}`, dot: '#4cc38a' },
+                  { label: 'Completion', value: `${requests.length ? Math.round((completedCount / requests.length) * 100) : 0}%`, dot: '#ededed' },
+                ],
+              },
+            },
+            {
+              id: 'shortage',
+              label: 'Mean shortage',
+              value: `${avgShortage}%`,
+              sublabel: 'Target <= 5%',
+              tone: 'text-[#eab308]',
+              dotColor: '#eab308',
+              barPct: Math.min(100, Math.round(avgShortage * 4)),
+              tooltip: {
+                subtitle: 'Inventory gap pressure',
+                rows: [
+                  { label: 'Mean shortage', value: `${avgShortage}%`, dot: '#eab308' },
+                  { label: 'SLA threshold', value: '5.0%', dot: '#4cc38a' },
+                ],
+              },
+            },
+          ]}
+        />
+      </ScrollReveal>
+
+      <GlassModal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={editing ? `Update status — ${editing.request_id}` : 'Update status'}
+        subtitle={editing ? `Case ${editing.case_id} · Current: ${editing.request_status}` : undefined}
+        maxWidth="max-w-xl"
+      >
+        {editing && (
+          <form onSubmit={handleStatusSubmit} className="space-y-4">
+            <div className="p-3 rounded-xl bg-[#141416]/75 border border-white/[0.08] text-xs space-y-1">
+              <p className="text-[#9e9ea4] capitalize">{editing.bottleneck}</p>
+              <p className="text-[#6e6e73]">{editing.recommended_action}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className="text-slate-400 hover:text-slate-600"
-              aria-label="Close status editor"
-            >
-              <X size={16} />
-            </button>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label htmlFor="next-status" className="block text-xs font-semibold text-slate-700 mb-1">
-                New Status
-              </label>
-              <select
-                id="next-status"
-                value={nextStatus}
-                onChange={e => setNextStatus(e.target.value as ReplenishmentStatusValue)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
-              >
-                {ALLOWED_REPLENISHMENT_STATUSES.map(s => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="next-status" className="block text-xs font-medium text-[#9e9ea4] mb-1.5">
+                  New status
+                </label>
+                <select
+                  id="next-status"
+                  value={nextStatus}
+                  onChange={e => setNextStatus(e.target.value as ReplenishmentStatusValue)}
+                  className="w-full h-9 px-3 text-sm text-[#ededed] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24]"
+                >
+                  {ALLOWED_REPLENISHMENT_STATUSES.map(s => (
+                    <option key={s} value={s} className="bg-[#1A1A1D]">
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="update-reason" className="block text-xs font-medium text-[#9e9ea4] mb-1.5">
+                  Update reason <span className="text-[#e5484d]">*</span>
+                </label>
+                <input
+                  id="update-reason"
+                  type="text"
+                  value={updateReason}
+                  onChange={e => setUpdateReason(e.target.value)}
+                  placeholder="Supplier shipment received at Warehouse B"
+                  className="w-full h-9 px-3 text-sm text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24]"
+                />
+              </div>
             </div>
 
-            <div className="md:col-span-2">
-              <label htmlFor="update-reason" className="block text-xs font-semibold text-slate-700 mb-1">
-                Update Reason <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="update-reason"
-                type="text"
-                value={updateReason}
-                onChange={e => setUpdateReason(e.target.value)}
-                placeholder="e.g., Supplier shipment arrived at Warehouse B"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-medium transition-colors"
-            >
-              {submitting ? 'Updating via n8n…' : 'Save Status Update'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Main Table Card */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center gap-3">
-          <div className="flex-1">
-            <h2 className="text-sm font-semibold text-slate-800">Replenishment Requests</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {filtered.length} of {requests.length} requests
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search ID, case, action…"
-                className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-teal-500 w-52"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => void reload()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs text-slate-600 transition-colors"
-            >
-              <RefreshCw size={12} /> Refresh
-            </button>
-          </div>
-        </div>
-
-        {/* Status Filter Tabs */}
-        <div className="flex gap-1 px-5 pt-3 pb-0 border-b border-slate-100 overflow-x-auto">
-          {FILTER_TABS.map(tab => {
-            const count =
-              tab.key === 'ALL'
-                ? requests.length
-                : requests.filter(r => r.request_status === tab.key).length
-            return (
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <button
-                key={tab.key}
                 type="button"
-                onClick={() => setFilter(tab.key)}
-                className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  filter === tab.key
-                    ? 'border-teal-500 text-teal-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-700'
-                }`}
+                onClick={() => setEditing(null)}
+                className="h-8 px-3.5 rounded-lg border border-white/[0.08] text-xs font-medium text-[#9e9ea4] hover:bg-white/[0.05]"
               >
-                {tab.label} {count > 0 && <span className="ml-1 opacity-60">({count})</span>}
+                Cancel
               </button>
-            )
-          })}
-        </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="h-8 px-4 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-50 text-[#111113] text-xs font-medium transition-colors duration-150"
+              >
+                {submitting ? 'Updating…' : 'Save status'}
+              </button>
+            </div>
+          </form>
+        )}
+      </GlassModal>
 
-        {filtered.length === 0 ? (
-          <div className="py-14">
-            <EmptyState
-              title="No matching replenishment requests"
-              icon={<PackageOpen size={22} className="text-slate-400" />}
+      <ScrollReveal delayMs={60}>
+        <div className="space-y-3">
+          <div className="card-surface card-spotlight overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex-1">
+                <h2 className="text-sm font-medium text-[#ededed]">Replenishment queue</h2>
+                <p className="text-xs text-[#6e6e73] mt-0.5 tabular-nums">
+                  {filtered.length} of {requests.length} requests
+                  <span className="hidden sm:inline text-[#52525b]"> · ↑↓ navigate · Enter update · R refresh</span>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6e6e73]" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={e => {
+                      const v = e.target.value
+                      setLocalSearch(v)
+                      if (urlQuery) setSearchParams({}, { replace: true })
+                    }}
+                    placeholder="Search"
+                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24] w-48"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void reload()}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/[0.08] bg-[#232328] hover:border-white/[0.16] text-xs text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150"
+                >
+                  <RefreshCw size={13} strokeWidth={1.5} /> Refresh
+                </button>
+              </div>
+            </div>
+
+            <SegmentedFilterTabs
+              tabs={FILTER_TABS.map(tab => ({
+                key: tab.key,
+                label: tab.label,
+                count:
+                  tab.key === 'ALL'
+                    ? requests.length
+                    : requests.filter(r => r.request_status === tab.key).length,
+              }))}
+              activeKey={filter}
+              onChange={setFilter}
             />
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm" role="table">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50">
-                  {['Request ID', 'Case ID', 'Bottleneck', 'Shortage', 'Priority', 'Status', 'Reason / Note', 'Updated', 'Action'].map(h => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wide whitespace-nowrap">
+
+          {filtered.length === 0 ? (
+            <div className="card-surface">
+              <EmptyState
+                title="No matching replenishment requests"
+                icon={<PackageOpen size={18} strokeWidth={1.5} className="text-[#6e6e73]" />}
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto pb-1">
+              <div key={`${filter}-${q}`} className="min-w-[980px] space-y-2" role="table">
+                <div
+                  className="grid grid-cols-[110px_170px_100px_70px_82px_125px_minmax(175px,1fr)_120px_92px] items-center gap-3 px-4 py-2 text-xs text-[#6e6e73]"
+                  role="row"
+                >
+                  {['Request ID', 'Case ID', 'Bottleneck', 'Shortage', 'Priority', 'Status', 'Note', 'Updated', 'Action'].map(h => (
+                    <span key={h} className="font-normal whitespace-nowrap" role="columnheader">
                       {h}
-                    </th>
+                    </span>
                   ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {filtered.map(r => (
-                  <tr key={r.request_id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-teal-700 whitespace-nowrap">
+                </div>
+
+                {filtered.map((r, idx) => (
+                  <div
+                    key={r.request_id}
+                    role="row"
+                    data-clickable
+                    data-row-index={idx}
+                    style={{ '--row-delay': `${Math.min(idx, 12) * 26}ms` } as React.CSSProperties}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => openEditor(r)}
+                    className={cn(
+                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[110px_170px_100px_70px_82px_125px_minmax(175px,1fr)_120px_92px] items-center gap-3 px-4 py-3 cursor-pointer text-sm',
+                      idx === activeIndex && 'border-white/[0.28] bg-white/[0.06] ring-1 ring-white/[0.18]'
+                    )}
+                  >
+                    <span className="font-mono text-xs font-medium text-[#ededed] whitespace-nowrap truncate" role="cell">
                       {r.request_id}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                    </span>
+                    <span className="font-mono text-xs text-[#6e6e73] whitespace-nowrap truncate" role="cell">
                       {r.case_id}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700 capitalize whitespace-nowrap">
+                    </span>
+                    <span className="text-xs text-[#ededed] capitalize whitespace-nowrap truncate" role="cell">
                       {r.bottleneck}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs font-medium text-slate-700">
+                    </span>
+                    <span className="font-mono text-xs text-[#ededed] tabular-nums" role="cell">
                       {r.shortage_percent}%
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${PRIORITY_STYLE[r.priority] ?? 'bg-slate-100 text-slate-600'}`}>
+                    </span>
+                    <span role="cell">
+                      <span className={cn('inline-flex px-2 py-0.5 rounded-md text-[11px] font-medium', severityPillStyle(r.priority === 'Normal' ? 'Low' : r.priority))}>
                         {r.priority}
                       </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${STATUS_STYLE[r.request_status] ?? 'bg-slate-100 text-slate-600'}`}>
+                    </span>
+                    <span role="cell">
+                      <span className={cn('inline-flex px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap', replenishmentStatusStyle(r.request_status))}>
                         {r.request_status}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500 max-w-xs">
-                      <span className="line-clamp-2">{r.update_reason || r.recommended_action}</span>
-                    </td>
-                    <td className="px-4 py-3 text-slate-400 font-mono text-xs whitespace-nowrap">
+                    </span>
+                    <span className="text-xs text-[#6e6e73] line-clamp-2" role="cell">
+                      {r.update_reason || r.recommended_action}
+                    </span>
+                    <span className="text-[#6e6e73] font-mono text-xs whitespace-nowrap tabular-nums" role="cell">
                       {formatDateTime(r.updated_at || r.updatedAt)}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    </span>
+                    <span className="whitespace-nowrap" role="cell" onClick={e => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => openEditor(r)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:border-teal-400 hover:text-teal-700 text-xs font-medium text-slate-600 transition-colors"
+                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-white/[0.08] bg-[#232328] hover:border-white/[0.2] text-xs font-medium text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150"
                       >
-                        <Edit3 size={12} /> Update
+                        <Edit3 size={12} strokeWidth={1.5} /> Update
                       </button>
-                    </td>
-                  </tr>
+                    </span>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </ScrollReveal>
     </div>
   )
 }

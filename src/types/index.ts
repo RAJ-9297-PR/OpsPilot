@@ -296,6 +296,6 @@ export type ReplenishmentStatusValue =
 export interface ServiceHealthItem {
   name: string;
   endpoint: string;
-  status: 'online' | 'offline';
+  status: 'online' | 'offline' | 'not_connected';
   detail: string;
 }

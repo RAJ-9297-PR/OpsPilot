@@ -1,13 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { submitOperationAnalysis } from '@/services/api/operationsApi'
 import type { OperationAnalysisFormInput, BackendOperationDecision } from '@/types'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
-import { cn } from '@/lib/utils'
+import { ScrollReveal } from '@/components/shared/InteractivePrimitives'
+import { useToast } from '@/components/shared/toast'
+import { cn, severityPillStyle } from '@/lib/utils'
 import {
-  Send, AlertTriangle, ShieldCheck,
-  ChevronDown, ChevronUp, Activity,
-  AlertOctagon, Sparkles,
+  Send,
+  ShieldCheck,
+  ChevronDown,
+  ChevronUp,
+  Activity,
+  AlertOctagon,
+  CheckCircle2,
+  Cpu,
 } from 'lucide-react'
+
+const ANALYSIS_STAGES = [
+  { label: 'Webhook dispatch', detail: 'POST /webhook/operations' },
+  { label: 'KPI & anomaly rules', detail: 'Shortage, cycle delay, complaint delta' },
+  { label: 'Ollama qwen3:4b diagnosis', detail: 'Generating bottleneck & action plan' },
+  { label: 'Governance routing', detail: 'Severity check & audit log write' },
+]
 
 export default function AnalyzeOperation() {
   const [form, setForm] = useState<OperationAnalysisFormInput>({
@@ -23,26 +37,40 @@ export default function AnalyzeOperation() {
     requestedBy: 'Ops Shift Supervisor',
   })
 
+  const { showToast } = useToast()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
+  const [pipelineStage, setPipelineStage] = useState(0)
   const [result, setResult] = useState<BackendOperationDecision | null>(null)
   const [generalError, setGeneralError] = useState<string | null>(null)
   const [showOptionalContext, setShowOptionalContext] = useState(false)
+
+  useEffect(() => {
+    if (!loading) return
+    const t1 = window.setTimeout(() => setPipelineStage(1), 420)
+    const t2 = window.setTimeout(() => setPipelineStage(2), 1150)
+    const t3 = window.setTimeout(() => setPipelineStage(3), 2300)
+    return () => {
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+      window.clearTimeout(t3)
+    }
+  }, [loading])
 
   function validate(): boolean {
     const newErrors: Record<string, string> = {}
 
     if (form.orders_today === undefined || isNaN(form.orders_today) || form.orders_today < 0) {
-      newErrors.orders_today = 'Orders today must be a positive number'
+      newErrors.orders_today = 'Orders today must be 0 or greater'
     }
     if (!form.orders_yesterday || isNaN(form.orders_yesterday) || form.orders_yesterday <= 0) {
       newErrors.orders_yesterday = 'Orders yesterday must be greater than 0'
     }
     if (form.avg_processing_time === undefined || isNaN(form.avg_processing_time) || form.avg_processing_time < 0) {
-      newErrors.avg_processing_time = 'Average processing time cannot be negative'
+      newErrors.avg_processing_time = 'Processing time cannot be negative'
     }
     if (!form.normal_processing_time || isNaN(form.normal_processing_time) || form.normal_processing_time <= 0) {
-      newErrors.normal_processing_time = 'Standard processing time must be greater than 0'
+      newErrors.normal_processing_time = 'Target processing time must be greater than 0'
     }
     if (
       form.inventory_shortage_percent === undefined ||
@@ -50,7 +78,7 @@ export default function AnalyzeOperation() {
       form.inventory_shortage_percent < 0 ||
       form.inventory_shortage_percent > 100
     ) {
-      newErrors.inventory_shortage_percent = 'Shortage rate must be between 0 and 100%'
+      newErrors.inventory_shortage_percent = 'Enter a percentage between 0 and 100'
     }
     if (
       form.staff_availability_percent === undefined ||
@@ -58,13 +86,13 @@ export default function AnalyzeOperation() {
       form.staff_availability_percent < 0 ||
       form.staff_availability_percent > 100
     ) {
-      newErrors.staff_availability_percent = 'Staff availability must be between 0 and 100%'
+      newErrors.staff_availability_percent = 'Enter a percentage between 0 and 100'
     }
     if (
       form.customer_complaints_change_percent === undefined ||
       isNaN(form.customer_complaints_change_percent)
     ) {
-      newErrors.customer_complaints_change_percent = 'Complaints change % must be a valid number'
+      newErrors.customer_complaints_change_percent = 'Enter a numeric percentage change'
     }
 
     setErrors(newErrors)
@@ -73,18 +101,23 @@ export default function AnalyzeOperation() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setGeneralError(null)
-
     if (!validate()) return
 
+    setPipelineStage(0)
+    setLoading(true)
+    setGeneralError(null)
     try {
-      setLoading(true)
-      setResult(null)
-      const res = await submitOperationAnalysis(form)
-      setResult(res)
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Analysis failed. Please check connection.'
+      const response = await submitOperationAnalysis(form)
+      setResult(response)
+      showToast({
+        type: 'success',
+        title: `Diagnosis complete · ${response.case_id}`,
+        description: `${response.bottleneck} (${response.severity})`,
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Analysis failed — check n8n connection'
       setGeneralError(msg)
+      showToast({ type: 'error', title: 'Operation analysis failed', description: msg })
     } finally {
       setLoading(false)
     }
@@ -92,13 +125,13 @@ export default function AnalyzeOperation() {
 
   function handleReset() {
     setForm({
-      orders_today: 1000,
-      orders_yesterday: 1000,
-      avg_processing_time: 30,
-      normal_processing_time: 30,
+      orders_today: 120,
+      orders_yesterday: 100,
+      avg_processing_time: 6.5,
+      normal_processing_time: 6.0,
       inventory_shortage_percent: 4.0,
-      staff_availability_percent: 92.0,
-      customer_complaints_change_percent: 2.0,
+      staff_availability_percent: 92,
+      customer_complaints_change_percent: 2,
       operationTitle: '',
       notes: '',
       requestedBy: '',
@@ -109,57 +142,55 @@ export default function AnalyzeOperation() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
-      {/* Informational Callout */}
-      <div className="flex items-start gap-3 p-4 bg-teal-50/70 border border-teal-200 rounded-xl">
-        <Sparkles size={18} className="text-teal-700 mt-0.5 flex-shrink-0" aria-hidden="true" />
-        <div className="text-sm">
-          <p className="font-semibold text-teal-900">Operations Intelligence Engine (n8n + Ollama Qwen)</p>
-          <p className="text-teal-800 mt-0.5 leading-relaxed">
-            Submit warehouse and inventory operational metrics. The n8n backend executes mathematical KPI growth checks,
-            triggers Ollama <code className="px-1.5 py-0.5 bg-teal-100 rounded text-teal-900 text-xs font-mono">qwen3:4b</code> for root cause discovery,
-            evaluates action risks, and enforces governance approvals.
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+            Analyze <span className="text-[#6e6e73]">Operation</span>
+          </h1>
+          <p className="text-xs text-[#6e6e73] mt-1">
+            Submit warehouse telemetry for n8n anomaly detection and Ollama qwen3:4b diagnosis
           </p>
         </div>
+        <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1A1A1D] border border-white/[0.08] font-mono text-xs text-[#9e9ea4] self-start sm:self-auto">
+          <Cpu size={14} strokeWidth={1.5} className="text-[#ededed]" /> qwen3:4b + governance
+        </span>
       </div>
 
       {generalError && (
-        <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">
-          <AlertOctagon size={18} className="text-red-600 mt-0.5 flex-shrink-0" />
-          <div className="flex-1">
-            <p className="font-semibold">Backend Communication Error</p>
-            <p className="mt-0.5 text-xs text-red-700">{generalError}</p>
+        <div
+          className="flex items-start gap-3 p-4 rounded-xl bg-[#e5484d]/10 border border-[#e5484d]/25 text-[#e5484d] text-xs"
+          role="alert"
+        >
+          <AlertOctagon size={16} strokeWidth={1.5} className="flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="font-medium">Submission failed</p>
+            <p className="mt-1 text-[#9e9ea4]">{generalError}</p>
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
-        {/* ── Form ──────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-3 bg-white rounded-xl border border-slate-200 p-6 space-y-5"
+          className="lg:col-span-3 card-surface card-spotlight p-6 space-y-5"
           aria-label="Operational metrics analysis form"
           noValidate
         >
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
             <div>
-              <h2 className="text-sm font-semibold text-slate-800">Operational Metrics</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Inputs required for n8n anomaly detection & Ollama AI</p>
+              <h2 className="text-sm font-medium text-[#ededed]">Operational metrics</h2>
+              <p className="text-xs text-[#6e6e73] mt-0.5">
+                Seven baseline inputs evaluated by the n8n workflow
+              </p>
             </div>
-            <span className="text-xs px-2.5 py-1 bg-slate-100 text-slate-600 font-medium rounded-full">
-              Warehouse & Fulfillment
+            <span className="text-xs px-2.5 py-1 bg-[#232328] border border-white/[0.08] text-[#9e9ea4] rounded-md">
+              Warehouse
             </span>
           </div>
 
-          {/* Group 1: Order Throughput */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field
-              id="orders-today"
-              label="Orders Today"
-              required
-              hint="Units processed during current cycle"
-              error={errors.orders_today}
-            >
+            <Field id="orders-today" label="Orders today" required hint="Units processed in current cycle" error={errors.orders_today}>
               <input
                 id="orders-today"
                 type="number"
@@ -170,13 +201,7 @@ export default function AnalyzeOperation() {
               />
             </Field>
 
-            <Field
-              id="orders-yesterday"
-              label="Orders Yesterday"
-              required
-              hint="Baseline for order growth calculation"
-              error={errors.orders_yesterday}
-            >
+            <Field id="orders-yesterday" label="Orders yesterday" required hint="Baseline for throughput comparison" error={errors.orders_yesterday}>
               <input
                 id="orders-yesterday"
                 type="number"
@@ -188,15 +213,8 @@ export default function AnalyzeOperation() {
             </Field>
           </div>
 
-          {/* Group 2: Cycle Times */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field
-              id="avg-processing-time"
-              label="Avg Processing Time (mins)"
-              required
-              hint="Current measured station cycle"
-              error={errors.avg_processing_time}
-            >
+            <Field id="avg-processing-time" label="Avg processing time (min)" required hint="Measured cycle duration" error={errors.avg_processing_time}>
               <input
                 id="avg-processing-time"
                 type="number"
@@ -208,13 +226,7 @@ export default function AnalyzeOperation() {
               />
             </Field>
 
-            <Field
-              id="normal-processing-time"
-              label="Target Processing Time (mins)"
-              required
-              hint="SLA benchmark (triggers anomaly if >20% delay)"
-              error={errors.normal_processing_time}
-            >
+            <Field id="normal-processing-time" label="Target processing time (min)" required hint="SLA benchmark (flagged above 20% delay)" error={errors.normal_processing_time}>
               <input
                 id="normal-processing-time"
                 type="number"
@@ -227,15 +239,8 @@ export default function AnalyzeOperation() {
             </Field>
           </div>
 
-          {/* Group 3: Risks & Quality */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Field
-              id="inv-shortage"
-              label="Inventory Shortage %"
-              required
-              hint="Flagged if >10%"
-              error={errors.inventory_shortage_percent}
-            >
+            <Field id="inv-shortage" label="Inventory shortage %" required hint="Flagged above 10%" error={errors.inventory_shortage_percent}>
               <input
                 id="inv-shortage"
                 type="number"
@@ -248,13 +253,7 @@ export default function AnalyzeOperation() {
               />
             </Field>
 
-            <Field
-              id="staff-avail"
-              label="Staff Availability %"
-              required
-              hint="Risk if <85%"
-              error={errors.staff_availability_percent}
-            >
+            <Field id="staff-avail" label="Staff availability %" required hint="Risk below 85%" error={errors.staff_availability_percent}>
               <input
                 id="staff-avail"
                 type="number"
@@ -267,13 +266,7 @@ export default function AnalyzeOperation() {
               />
             </Field>
 
-            <Field
-              id="complaint-delta"
-              label="Complaints Δ %"
-              required
-              hint="Anomaly if >15%"
-              error={errors.customer_complaints_change_percent}
-            >
+            <Field id="complaint-delta" label="Complaints delta %" required hint="Anomaly above 15%" error={errors.customer_complaints_change_percent}>
               <input
                 id="complaint-delta"
                 type="number"
@@ -285,49 +278,48 @@ export default function AnalyzeOperation() {
             </Field>
           </div>
 
-          {/* Collapsible Section: Optional Context */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-white/[0.08] rounded-xl overflow-hidden bg-[#141416]">
             <button
               type="button"
               onClick={() => setShowOptionalContext(!showOptionalContext)}
-              className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+              className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-white/[0.03] text-[#9e9ea4] text-xs font-medium transition-colors duration-150"
             >
-              <span>Operational Context & Tracking (Optional)</span>
-              {showOptionalContext ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              <span>Optional context &amp; tracking</span>
+              {showOptionalContext ? <ChevronUp size={15} strokeWidth={1.5} /> : <ChevronDown size={15} strokeWidth={1.5} />}
             </button>
 
             {showOptionalContext && (
-              <div className="p-4 space-y-4 bg-white border-t border-slate-200">
-                <Field id="op-title" label="Operation Title">
+              <div className="p-4 space-y-4 border-t border-white/[0.08]">
+                <Field id="op-title" label="Operation title">
                   <input
                     id="op-title"
                     type="text"
                     value={form.operationTitle || ''}
                     onChange={e => setForm(f => ({ ...f, operationTitle: e.target.value }))}
-                    placeholder="e.g. Warehouse Line 2 Midday Rebalance"
+                    placeholder="Warehouse Line 2 midday rebalance"
                     className={inputClass(false)}
                   />
                 </Field>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field id="op-requester" label="Requester / Shift Lead">
+                  <Field id="op-requester" label="Shift lead">
                     <input
                       id="op-requester"
                       type="text"
                       value={form.requestedBy || ''}
                       onChange={e => setForm(f => ({ ...f, requestedBy: e.target.value }))}
-                      placeholder="e.g. Floor Supervisor"
+                      placeholder="Floor supervisor"
                       className={inputClass(false)}
                     />
                   </Field>
 
-                  <Field id="op-notes" label="Operator Notes">
+                  <Field id="op-notes" label="Notes">
                     <input
                       id="op-notes"
                       type="text"
                       value={form.notes || ''}
                       onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                      placeholder="e.g. Conveyor belt calibration in progress"
+                      placeholder="Conveyor calibration in progress"
                       className={inputClass(false)}
                     />
                   </Field>
@@ -336,203 +328,220 @@ export default function AnalyzeOperation() {
             )}
           </div>
 
-          {/* Actions */}
-          <div className="flex items-center gap-3 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-3 pt-2 border-t border-white/[0.08]">
             <button
               type="submit"
               disabled={loading}
               className={cn(
-                'flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium',
-                'bg-teal-600 text-white transition-all shadow-sm',
-                loading
-                  ? 'opacity-60 cursor-not-allowed'
-                  : 'hover:bg-teal-700 active:scale-95'
+                'inline-flex items-center gap-2 h-9 px-4 rounded-lg text-xs font-medium transition-colors duration-150',
+                'bg-[#ededed] text-[#111113]',
+                loading ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white active:scale-[0.98]'
               )}
             >
-              {loading ? (
-                <LoadingSpinner size="sm" label="" />
-              ) : (
-                <Send size={15} aria-hidden="true" />
-              )}
-              {loading ? 'Evaluating via n8n & Ollama…' : 'Run Operational Analysis'}
+              {loading ? <LoadingSpinner size="sm" label="" /> : <Send size={14} strokeWidth={1.5} aria-hidden="true" />}
+              {loading ? 'Evaluating…' : 'Run analysis'}
             </button>
 
             <button
               type="button"
               onClick={handleReset}
-              className="px-4 py-2.5 rounded-lg text-sm text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-all"
+              className="h-9 px-4 rounded-lg text-xs font-medium text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.05] transition-colors duration-150"
             >
               Reset
             </button>
           </div>
         </form>
 
-        {/* ── Result Panel ───────────────────────────────────────────── */}
         <div className="lg:col-span-2 space-y-4">
           {!result && !loading && (
-            <div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 flex flex-col items-center text-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center">
-                <ShieldCheck size={24} className="text-slate-400" aria-hidden="true" />
+            <div className="card-surface border-dashed border-white/[0.12] p-8 flex flex-col items-center text-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#232328] border border-white/[0.08] flex items-center justify-center">
+                <ShieldCheck size={18} strokeWidth={1.5} className="text-[#6e6e73]" aria-hidden="true" />
               </div>
-              <p className="text-sm font-semibold text-slate-700">Analysis Results Awaiting Submission</p>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Click "Run Operational Analysis" to pass metrics through the n8n anomaly engine and receive real-time Ollama Qwen bottleneck diagnoses.
+              <p className="text-sm font-medium text-[#ededed]">Awaiting submission</p>
+              <p className="text-xs text-[#6e6e73] leading-relaxed max-w-xs">
+                Submit operational metrics to run the n8n KPI rules, <code className="font-mono text-[#9e9ea4]">qwen3:4b</code> inference, and governance check
               </p>
             </div>
           )}
 
           {loading && (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-3">
-              <LoadingSpinner size="lg" label="Processing through n8n workflow…" />
-              <p className="text-xs text-slate-400">Executing KPI math, Ollama qwen3:4b inference & governance scoring</p>
+            <div className="glass-panel p-6 space-y-4 animate-pop-morph">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+                <div className="flex items-center gap-2.5">
+                  <LoadingSpinner size="sm" label="" />
+                  <span className="text-xs font-medium text-[#ededed]">Running n8n pipeline…</span>
+                </div>
+                <span className="font-mono text-[11px] text-[#6e6e73] tabular-nums">
+                  Stage {pipelineStage + 1}/{ANALYSIS_STAGES.length}
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {ANALYSIS_STAGES.map((stage, idx) => {
+                  const done = idx < pipelineStage
+                  const active = idx === pipelineStage
+                  return (
+                    <div
+                      key={stage.label}
+                      className={cn(
+                        'flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-all duration-300',
+                        active
+                          ? 'bg-white/[0.06] border-white/[0.18]'
+                          : done
+                          ? 'bg-[#4cc38a]/[0.06] border-[#4cc38a]/25'
+                          : 'bg-white/[0.02] border-white/[0.06] opacity-55'
+                      )}
+                    >
+                      <span className="w-5 h-5 flex items-center justify-center flex-shrink-0">
+                        {done ? (
+                          <CheckCircle2 size={15} strokeWidth={1.75} className="text-[#4cc38a]" />
+                        ) : active ? (
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#60a5fa] shadow-[0_0_10px_#60a5fa] animate-pulse" />
+                        ) : (
+                          <span className="w-2 h-2 rounded-full bg-white/[0.2]" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-[#ededed]">{stage.label}</p>
+                        <p className="text-[11px] text-[#6e6e73] truncate">{stage.detail}</p>
+                      </div>
+                      <span className="font-mono text-[10px] text-[#6e6e73] flex-shrink-0">
+                        {done ? 'DONE' : active ? 'ACTIVE' : 'QUEUED'}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           )}
 
           {result && !loading && (
             <div className="animate-fade-in space-y-4">
-              {/* Origin Banner */}
               <div
-                className={cn(
-                  'flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium border',
-                  result.isDemoData
-                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                    : 'bg-teal-50 text-teal-800 border-teal-200'
-                )}
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs border bg-[#1A1A1D] text-[#9e9ea4] border-white/[0.08]"
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   {result.isDemoData ? (
                     <>
-                      <AlertTriangle size={14} className="text-amber-600" />
-                      <span>Simulated Demo Result</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#9e9ea4]" />
+                      <span className="text-[#ededed] font-medium">Preview Environment</span>
+                      <span className="text-[#6e6e73]">· Simulated output</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles size={14} className="text-teal-600" />
-                      <span>Live Backend: n8n + Ollama Qwen</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#4cc38a]" />
+                      <span className="text-[#ededed] font-medium">Live execution</span>
                     </>
                   )}
                 </div>
-                <span className="font-mono text-[11px] opacity-75">{result.case_id}</span>
+                <span className="font-mono text-[11px] text-[#9e9ea4]">{result.case_id}</span>
               </div>
 
-              {/* Main Bottleneck & Severity Card */}
-              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 shadow-sm">
+              <ScrollReveal>
+                <div className="card-surface card-spotlight p-5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Identified Bottleneck
-                    </span>
-                    <h3 className="text-base font-semibold text-slate-900 leading-snug">
+                    <span className="text-xs text-[#6e6e73]">Identified bottleneck</span>
+                    <h3 className="text-base font-medium text-[#ededed] capitalize leading-snug">
                       {result.bottleneck}
                     </h3>
                   </div>
-                  <div className="flex gap-2 flex-shrink-0">
-                    <span
-                      className={cn(
-                        'px-2.5 py-1 rounded-md text-xs font-semibold capitalize',
-                        result.severity?.toLowerCase() === 'critical'
-                          ? 'bg-red-100 text-red-800'
-                          : result.severity?.toLowerCase() === 'high'
-                          ? 'bg-orange-100 text-orange-800'
-                          : result.severity?.toLowerCase() === 'medium'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-green-100 text-green-800'
-                      )}
-                    >
-                      {result.severity} Severity
-                    </span>
-                  </div>
+                  <span className={cn('px-2 py-0.5 rounded-md text-xs font-medium capitalize flex-shrink-0', severityPillStyle(result.severity))}>
+                    {result.severity}
+                  </span>
                 </div>
 
-                {/* Root Cause & Impact */}
-                <div className="space-y-3 pt-3 border-t border-slate-100 text-xs">
+                <div className="space-y-3 pt-3 border-t border-white/[0.08] text-xs">
                   <div>
-                    <span className="font-semibold text-slate-700">Root Cause Diagnosis:</span>
-                    <p className="text-slate-600 mt-0.5 leading-relaxed bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    <span className="font-medium text-[#9e9ea4]">Root cause</span>
+                    <p className="text-[#ededed] mt-1 leading-relaxed bg-[#141416] p-3 rounded-xl border border-white/[0.08]">
                       {result.root_cause}
                     </p>
                   </div>
 
                   <div>
-                    <span className="font-semibold text-slate-700">Business Impact:</span>
-                    <p className="text-slate-600 mt-0.5 leading-relaxed bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    <span className="font-medium text-[#9e9ea4]">Business impact</span>
+                    <p className="text-[#ededed] mt-1 leading-relaxed bg-[#141416] p-3 rounded-xl border border-white/[0.08]">
                       {result.business_impact}
                     </p>
                   </div>
                 </div>
               </div>
+              </ScrollReveal>
 
-              {/* Recommendation & Confidence */}
-              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 shadow-sm">
+              <ScrollReveal delayMs={60}>
+              <div className="card-surface card-spotlight p-5 space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    AI Recommended Action
+                  <h4 className="text-xs font-medium text-[#9e9ea4]">
+                    Recommended action
                   </h4>
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                    <Activity size={13} className="text-teal-600" />
+                  <div className="flex items-center gap-1.5 font-mono text-xs text-[#ededed] tabular-nums">
+                    <Activity size={14} strokeWidth={1.5} className="text-[#4cc38a]" />
                     <span>{result.confidence}% confidence</span>
                   </div>
                 </div>
 
-                <div className="p-3 bg-teal-50/50 border border-teal-100 rounded-lg">
-                  <p className="text-sm font-medium text-slate-800">{result.recommended_action}</p>
+                <div className="p-3 bg-[#141416] border border-white/[0.1] rounded-xl">
+                  <p className="text-xs sm:text-sm font-normal text-[#ededed] leading-relaxed">
+                    {result.recommended_action}
+                  </p>
                 </div>
 
-                {/* Governance & Execution Card */}
-                <div className="pt-2 border-t border-slate-100 space-y-2 text-xs">
+                <div className="pt-2 border-t border-white/[0.08] space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Governance Policy:</span>
-                    <span className="font-medium text-slate-700">
+                    <span className="text-[#6e6e73]">Governance mode</span>
+                    <span className="font-mono text-[#ededed]">
                       {result.governance?.execution_mode || (result.approval_status === 'APPROVED' ? 'AUTO' : 'HUMAN_APPROVAL')}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Action Consequence Risk:</span>
+                    <span className="text-[#6e6e73]">Consequence risk</span>
                     <span className={cn(
                       'font-medium',
-                      result.action_risk?.toLowerCase() === 'high' ? 'text-red-600' : 'text-slate-700'
+                      result.action_risk?.toLowerCase() === 'high' ? 'text-[#e5484d]' : 'text-[#ededed]'
                     )}>
                       {result.action_risk || 'Low'}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Approval Status:</span>
+                    <span className="text-[#6e6e73]">Approval status</span>
                     <span className={cn(
-                      'font-mono font-semibold',
+                      'font-mono font-medium',
                       result.approval_status === 'AWAITING_APPROVAL'
-                        ? 'text-amber-600'
+                        ? 'text-[#eab308]'
                         : result.approval_status === 'REJECTED'
-                        ? 'text-red-600'
-                        : 'text-emerald-700'
+                        ? 'text-[#e5484d]'
+                        : 'text-[#4cc38a]'
                     )}>
                       {result.approval_status}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Execution Status:</span>
-                    <span className="font-mono text-teal-700 font-semibold">
+                    <span className="text-[#6e6e73]">Execution status</span>
+                    <span className="font-mono text-[#9e9ea4] font-medium">
                       {result.execution_status || 'RECORDED'}
                     </span>
                   </div>
 
                   {result.approval_status === 'AWAITING_APPROVAL' && (
-                    <div className="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                      Human approval is required before execution proceeds. Review this decision on the{' '}
-                      <strong>Decisions &amp; Approvals</strong> page.
+                    <div className="mt-2 p-3 rounded-xl bg-[#eab308]/10 border border-[#eab308]/25 text-[#eab308] text-xs leading-relaxed">
+                      Human sign-off required before execution proceeds. Review in Decisions &amp; approvals
                     </div>
                   )}
 
                   {result.action_id && (
-                    <div className="flex items-center justify-between pt-1 border-t border-dashed border-slate-200">
-                      <span className="text-slate-500">Replenishment Action ID:</span>
-                      <span className="font-mono text-xs font-bold text-slate-800">{result.action_id}</span>
+                    <div className="flex items-center justify-between pt-2 border-t border-white/[0.08]">
+                      <span className="text-[#6e6e73]">Replenishment ID</span>
+                      <span className="font-mono text-xs font-medium text-[#ededed]">{result.action_id}</span>
                     </div>
                   )}
                 </div>
               </div>
+              </ScrollReveal>
             </div>
           )}
         </div>
@@ -540,8 +549,6 @@ export default function AnalyzeOperation() {
     </div>
   )
 }
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
 
 interface FieldProps {
   id: string
@@ -554,15 +561,15 @@ interface FieldProps {
 
 function Field({ id, label, required, error, hint, children }: FieldProps) {
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-semibold text-slate-700">
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-xs font-medium text-[#9e9ea4]">
         {label}
-        {required && <span className="text-red-500 ml-0.5">*</span>}
+        {required && <span className="text-[#e5484d] ml-0.5">*</span>}
       </label>
       {children}
-      {hint && !error && <p className="text-[11px] text-slate-400 leading-tight">{hint}</p>}
+      {hint && !error && <p className="text-[11px] text-[#6e6e73] leading-tight">{hint}</p>}
       {error && (
-        <p id={`${id}-error`} className="text-[11px] text-red-600 font-medium" role="alert">
+        <p id={`${id}-error`} className="text-[11px] text-[#e5484d]" role="alert">
           {error}
         </p>
       )}
@@ -572,10 +579,10 @@ function Field({ id, label, required, error, hint, children }: FieldProps) {
 
 function inputClass(hasError: boolean) {
   return cn(
-    'w-full px-3 py-2 text-sm rounded-lg border bg-white transition-all',
-    'focus:outline-none focus:ring-2',
+    'w-full h-9 px-3 text-sm text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border bg-[#232328] transition-colors duration-150 tabular-nums',
+    'focus:outline-none',
     hasError
-      ? 'border-red-400 focus:ring-red-400/20'
-      : 'border-slate-200 focus:border-teal-500 focus:ring-teal-500/20'
+      ? 'border-[#e5484d]'
+      : 'border-white/[0.08] focus:border-white/[0.24]'
   )
 }

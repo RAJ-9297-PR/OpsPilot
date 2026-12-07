@@ -4,6 +4,9 @@
   command   = "npm run build"
   publish   = "dist"
 
+[build.environment]
+  VITE_USE_DEMO_DATA = "true"
+
 # SPA routing — redirect all paths to index.html
 # (React Router handles the routing client-side)
 [[redirects]]

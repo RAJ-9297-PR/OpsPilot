@@ -2,7 +2,6 @@ import { cn } from '@/lib/utils'
 import type { RiskLevel, OperationStatus } from '@/types'
 import { riskColors, statusColors, statusLabel } from '@/lib/utils'
 
-// ─── Generic Badge ────────────────────────────────────────────────────────────
 interface BadgeProps {
   children: React.ReactNode
   className?: string
@@ -13,7 +12,7 @@ export function Badge({ children, className, variant = 'default' }: BadgeProps) 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium',
+        'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium',
         variant === 'outline' && 'border border-current bg-transparent',
         className
       )}
@@ -23,7 +22,6 @@ export function Badge({ children, className, variant = 'default' }: BadgeProps) 
   )
 }
 
-// ─── Risk Level Badge ─────────────────────────────────────────────────────────
 interface RiskBadgeProps {
   level: RiskLevel
   className?: string
@@ -43,7 +41,6 @@ export function RiskBadge({ level, className }: RiskBadgeProps) {
   )
 }
 
-// ─── Status Badge ─────────────────────────────────────────────────────────────
 interface StatusBadgeProps {
   status: OperationStatus
   className?: string

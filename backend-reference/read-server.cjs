@@ -24,7 +24,7 @@ const http = require('http');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = 3002;
-const DB_PATH = 'C:/Users/PRIYANSHU/.n8n/database.sqlite';
+const DB_PATH = process.env.N8N_DB_PATH || 'C:/Users/PRIYANSHU/.n8n/database.sqlite';
 
 // Data Table IDs → SQLite table names
 const TABLES = {
