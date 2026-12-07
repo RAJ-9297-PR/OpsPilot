@@ -373,7 +373,7 @@ export function StatGlassGrid({
 
   return (
     <>
-      <div className={cn('grid gap-3.5', colsClass)}>
+      <div className={cn('grid gap-3.5 items-stretch', colsClass)}>
         {items.map((item, idx) => {
           const dot = item.dotColor ?? '#ededed'
           const InteractiveTag = item.onClick ? 'button' : 'div'
@@ -381,7 +381,7 @@ export function StatGlassGrid({
           return (
             <div
               key={item.id}
-              className="relative"
+              className="relative h-full"
               onMouseEnter={e => showTooltip(item, e.currentTarget)}
               onMouseLeave={() => setHovered(null)}
               onClick={
@@ -400,7 +400,7 @@ export function StatGlassGrid({
                 {...(item.onClick ? { type: 'button' as const, onClick: item.onClick } : {})}
                 data-interactive={item.onClick || item.tooltip ? true : undefined}
                 className={cn(
-                  'group w-full text-left glass-panel card-spotlight card-hover px-4 py-3.5 flex flex-col justify-between gap-2.5',
+                  'group w-full h-full text-left glass-panel card-spotlight card-hover px-4 py-3.5 flex flex-col justify-between gap-2.5',
                   item.onClick && 'cursor-pointer',
                   item.active && 'border-white/[0.28] bg-white/[0.06]'
                 )}
@@ -414,7 +414,7 @@ export function StatGlassGrid({
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className={cn('text-2xl font-medium tabular-nums', item.tone ?? 'text-[#ededed]')}>
+                  <span className={cn('text-xl sm:text-2xl font-medium tabular-nums whitespace-nowrap', item.tone ?? 'text-[#ededed]')}>
                     <AnimatedStatValue value={item.value} />
                   </span>
                   {item.sublabel && (

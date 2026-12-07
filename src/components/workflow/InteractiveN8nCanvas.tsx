@@ -145,13 +145,17 @@ interface HoverState {
 }
 
 export function InteractiveN8nCanvas() {
-  const [editorTab, setEditorTab] = useState<N8nEditorTab>('Editor')
+  const [editorTab, setEditorTab] = useState<N8nEditorTab>('Executions')
   const [filter, setFilter] = useState<FlowFilter>('all')
   const [view, setView] = useState(FILTER_PRESETS[0].view)
   const [isDragging, setIsDragging] = useState(false)
   const [isWheelZooming, setIsWheelZooming] = useState(false)
   const [hoverInfo, setHoverInfo] = useState<HoverState | null>(null)
   const draggingRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
+  const pinchRef = useRef<{ dist: number; midX: number; midY: number; origView: { x: number; y: number; scale: number } } | null>(null)
+  const panRafRef = useRef<number | null>(null)
+  const pendingViewRef = useRef<{ x: number; y: number; scale: number } | null>(null)
   const wheelTimeoutRef = useRef<number | null>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
 
@@ -211,8 +215,40 @@ export function InteractiveN8nCanvas() {
     })
   }
 
+  function scheduleViewUpdate(next: { x: number; y: number; scale: number }) {
+    pendingViewRef.current = next
+    if (panRafRef.current !== null) return
+    panRafRef.current = window.requestAnimationFrame(() => {
+      panRafRef.current = null
+      if (pendingViewRef.current) {
+        setView(pendingViewRef.current)
+        pendingViewRef.current = null
+      }
+    })
+  }
+
   function onCanvasPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest('button, a')) return
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    setHoverInfo(null)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Ignore synthetic capture failures
+    }
+
+    if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values())
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1
+      const rect = viewportRef.current?.getBoundingClientRect()
+      const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0)
+      const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0)
+      pinchRef.current = { dist, midX, midY, origView: { ...view } }
+      draggingRef.current = null
+      setIsDragging(true)
+      return
+    }
+
     draggingRef.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -220,28 +256,44 @@ export function InteractiveN8nCanvas() {
       origY: view.y,
     }
     setIsDragging(true)
-    setHoverInfo(null)
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {
-      // Ignore synthetic capture failures
-    }
   }
 
   function onCanvasPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    }
+
+    if (pointersRef.current.size === 2 && pinchRef.current) {
+      const pts = Array.from(pointersRef.current.values())
+      const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1
+      const rect = viewportRef.current?.getBoundingClientRect()
+      const curMidX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0)
+      const curMidY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0)
+      const { dist, midX, midY, origView } = pinchRef.current
+      const nextScale = Math.min(1.4, Math.max(0.14, origView.scale * (newDist / dist)))
+      const ratio = nextScale / origView.scale
+      scheduleViewUpdate({
+        scale: nextScale,
+        x: Math.max(-3000, Math.min(950, curMidX - (midX - origView.x) * ratio)),
+        y: Math.max(-1000, Math.min(1150, curMidY - (midY - origView.y) * ratio)),
+      })
+      return
+    }
+
     const drag = draggingRef.current
     if (!drag) return
     const dx = e.clientX - drag.startX
     const dy = e.clientY - drag.startY
-    const nextX = Math.max(-3000, Math.min(950, drag.origX + dx))
-    const nextY = Math.max(-1000, Math.min(1150, drag.origY + dy))
-    setView(prev => ({ ...prev, x: nextX, y: nextY }))
+    scheduleViewUpdate({
+      scale: view.scale,
+      x: Math.max(-3000, Math.min(950, drag.origX + dx)),
+      y: Math.max(-1000, Math.min(1150, drag.origY + dy)),
+    })
   }
 
   function endDrag(e?: React.PointerEvent<HTMLDivElement>) {
-    draggingRef.current = null
-    setIsDragging(false)
     if (e) {
+      pointersRef.current.delete(e.pointerId)
       try {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId)
@@ -249,6 +301,15 @@ export function InteractiveN8nCanvas() {
       } catch {
         // Ignore release errors
       }
+    } else {
+      pointersRef.current.clear()
+    }
+    if (pointersRef.current.size < 2) {
+      pinchRef.current = null
+    }
+    if (pointersRef.current.size === 0) {
+      draggingRef.current = null
+      setIsDragging(false)
     }
   }
 
@@ -368,12 +429,12 @@ export function InteractiveN8nCanvas() {
         onLostPointerCapture={() => endDrag()}
         onMouseLeave={() => setHoverInfo(null)}
         onWheel={onCanvasWheel}
-        className="relative h-[350px] sm:h-[500px] w-full n8n-dot-grid overflow-hidden cursor-grab active:cursor-grabbing select-none touch-none"
+        className="relative aspect-[16/10] min-h-[240px] max-h-[540px] sm:aspect-[16/9] sm:h-[490px] w-full n8n-dot-grid overflow-hidden cursor-grab active:cursor-grabbing select-none touch-none"
       >
         <div
           className={cn(
             'absolute top-0 left-0 origin-top-left will-change-transform',
-            !isDragging && !isWheelZooming && 'transition-transform duration-200 ease-out'
+            !isDragging && !isWheelZooming && 'transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           )}
           style={{
             transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`,
@@ -610,20 +671,20 @@ export function InteractiveN8nCanvas() {
         )}
 
         {/* Right Floating Vertical Zoom Rail */}
-        <div className="absolute top-3.5 right-3.5 flex flex-col items-center gap-1 glass-panel p-1 z-20">
+        <div className="absolute top-3 right-3 flex flex-col items-center gap-1 glass-panel p-1 z-20">
           <button
             type="button"
-            onClick={() => adjustZoom(0.12)}
+            onClick={() => adjustZoom(0.14)}
             title="Zoom in"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.06]"
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.08] active:scale-90 transition-all duration-150"
           >
             <ZoomIn size={14} />
           </button>
           <button
             type="button"
-            onClick={() => adjustZoom(-0.12)}
+            onClick={() => adjustZoom(-0.14)}
             title="Zoom out"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.06]"
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.08] active:scale-90 transition-all duration-150"
           >
             <ZoomOut size={14} />
           </button>
@@ -634,7 +695,7 @@ export function InteractiveN8nCanvas() {
               setView(FILTER_PRESETS[0].view)
             }}
             title="Fit full workflow"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.06]"
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.08] active:scale-90 transition-all duration-150"
           >
             <Maximize2 size={13} />
           </button>
@@ -645,7 +706,7 @@ export function InteractiveN8nCanvas() {
               setView(preset.view)
             }}
             title="Reset position"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.06]"
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[#9e9ea4] hover:text-[#ededed] hover:bg-white/[0.08] active:scale-90 transition-all duration-150"
           >
             <RotateCcw size={13} />
           </button>

@@ -257,7 +257,7 @@ export default function BackendArchitecture() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           {health.map(item => {
             const label =
               item.status === 'online'
@@ -275,11 +275,13 @@ export default function BackendArchitecture() {
               <div
                 key={item.name}
                 title={item.detail}
-                className="inline-flex items-center gap-2 h-7 px-2.5 rounded-lg card-surface text-[11px]"
+                className="inline-flex items-center justify-between gap-2 h-8 sm:h-7 px-2.5 rounded-lg card-surface text-[11px] min-w-0"
               >
-                <span className={cn('w-1.5 h-1.5 rounded-full', dotCls)} />
-                <span className="text-[#9e9ea4]">{item.name}</span>
-                <span className="font-mono text-[10px] text-[#6e6e73]">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', dotCls)} />
+                  <span className="text-[#9e9ea4] truncate">{item.name}</span>
+                </span>
+                <span className="font-mono text-[10px] text-[#6e6e73] flex-shrink-0">
                   {label}
                 </span>
               </div>
@@ -288,7 +290,7 @@ export default function BackendArchitecture() {
           <button
             type="button"
             onClick={() => void probe()}
-            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg glass-panel text-[11px] text-[#9e9ea4] hover:text-[#ededed] transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-7 px-2.5 rounded-lg glass-panel text-[11px] text-[#9e9ea4] hover:text-[#ededed] active:scale-95 transition-all duration-150"
           >
             <RefreshCw size={11} className={checking ? 'spinner' : ''} />
             Probe
