@@ -35,7 +35,7 @@ export function TopBar({ onOpenMobileMenu }: TopBarProps) {
 
   return (
     <header
-      className="flex items-center justify-between gap-4 px-5 sm:px-6 pt-3.5 pb-1.5 bg-transparent flex-shrink-0"
+      className="flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 sm:px-6 pt-3 pb-1.5 bg-transparent flex-shrink-0"
       role="banner"
     >
       <div className="flex items-center gap-2.5 text-xs text-[#9e9ea4]">
@@ -56,10 +56,12 @@ export function TopBar({ onOpenMobileMenu }: TopBarProps) {
         {pathname !== '/analyze' && (
           <Link
             to="/analyze"
-            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg
-                       bg-[#ededed] hover:bg-white text-[#111113] text-xs font-medium transition-colors duration-150"
+            className="group inline-flex items-center gap-1.5 h-7 px-3 rounded-lg
+                       bg-[#ededed] hover:bg-white text-[#111113] text-xs font-medium
+                       transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
+                       hover:-translate-y-[1px] hover:shadow-[0_6px_18px_rgba(255,255,255,0.16)] active:scale-95"
           >
-            <Plus size={13} strokeWidth={1.75} aria-hidden="true" />
+            <Plus size={13} strokeWidth={1.75} className="transition-transform duration-200 group-hover:rotate-90" aria-hidden="true" />
             <span>Analyze</span>
           </Link>
         )}

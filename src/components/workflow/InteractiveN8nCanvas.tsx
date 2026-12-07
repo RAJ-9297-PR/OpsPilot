@@ -368,7 +368,7 @@ export function InteractiveN8nCanvas() {
         onLostPointerCapture={() => endDrag()}
         onMouseLeave={() => setHoverInfo(null)}
         onWheel={onCanvasWheel}
-        className="relative h-[470px] sm:h-[520px] w-full n8n-dot-grid overflow-hidden cursor-grab active:cursor-grabbing select-none"
+        className="relative h-[350px] sm:h-[500px] w-full n8n-dot-grid overflow-hidden cursor-grab active:cursor-grabbing select-none touch-none"
       >
         <div
           className={cn(
@@ -483,6 +483,14 @@ export function InteractiveN8nCanvas() {
                 data-node-card
                 onMouseEnter={e => handleNodeEnter(node, e)}
                 onMouseLeave={() => setHoverInfo(null)}
+                onClick={e => {
+                  e.stopPropagation()
+                  if (hoverInfo?.node.name === node.name) {
+                    setHoverInfo(null)
+                  } else {
+                    handleNodeEnter(node, e)
+                  }
+                }}
                 style={{ left: node.x, top: node.y, width: TILE_SIZE }}
                 className={cn(
                   'absolute flex flex-col items-center transition-opacity duration-200 ease-out',

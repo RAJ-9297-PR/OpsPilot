@@ -10,13 +10,15 @@ import { X } from 'lucide-react'
  */
 export function CursorSpotlightOverlay() {
   useEffect(() => {
-    const finePointer = window.matchMedia('(pointer: fine)').matches
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!finePointer || reducedMotion) return
+    if (reducedMotion) return
 
     let activeCard: HTMLElement | null = null
+    let prevCard: HTMLElement | null = null
     let cardLocalX = 0
     let cardLocalY = 0
+    let cardRx = 0
+    let cardRy = 0
     let canvasEl: HTMLElement | null = null
     let canvasX = -999
     let canvasY = -999
@@ -28,29 +30,40 @@ export function CursorSpotlightOverlay() {
         canvasEl.style.setProperty('--cx', `${canvasX}px`)
         canvasEl.style.setProperty('--cy', `${canvasY}px`)
       }
+      if (prevCard && prevCard !== activeCard) {
+        prevCard.style.setProperty('--rx', '0deg')
+        prevCard.style.setProperty('--ry', '0deg')
+        prevCard = null
+      }
       if (activeCard) {
         activeCard.style.setProperty('--mx', `${cardLocalX}px`)
         activeCard.style.setProperty('--my', `${cardLocalY}px`)
+        activeCard.style.setProperty('--rx', `${cardRx.toFixed(2)}deg`)
+        activeCard.style.setProperty('--ry', `${cardRy.toFixed(2)}deg`)
+        prevCard = activeCard
       }
     }
 
-    function onPointerMove(e: PointerEvent) {
-      const target = e.target as HTMLElement | null
+    function updateFromClient(target: HTMLElement | null, clientX: number, clientY: number) {
       const amb = (target?.closest('.canvas-ambient') as HTMLElement | null) ??
         (document.querySelector('.canvas-ambient') as HTMLElement | null)
       if (amb) {
         const aRect = amb.getBoundingClientRect()
         canvasEl = amb
-        canvasX = e.clientX - aRect.left
-        canvasY = e.clientY - aRect.top
+        canvasX = clientX - aRect.left
+        canvasY = clientY - aRect.top
       }
 
       const card = target?.closest('.card-spotlight') as HTMLElement | null
       if (card) {
         const rect = card.getBoundingClientRect()
         activeCard = card
-        cardLocalX = e.clientX - rect.left
-        cardLocalY = e.clientY - rect.top
+        cardLocalX = clientX - rect.left
+        cardLocalY = clientY - rect.top
+        const nx = rect.width ? (cardLocalX / rect.width - 0.5) * 2 : 0
+        const ny = rect.height ? (cardLocalY / rect.height - 0.5) * 2 : 0
+        cardRy = nx * 1.6
+        cardRx = -ny * 1.6
       } else {
         activeCard = null
       }
@@ -61,8 +74,18 @@ export function CursorSpotlightOverlay() {
       }
     }
 
+    function onPointerMove(e: PointerEvent) {
+      updateFromClient(e.target as HTMLElement | null, e.clientX, e.clientY)
+    }
+
+    function onPointerDown(e: PointerEvent) {
+      updateFromClient(e.target as HTMLElement | null, e.clientX, e.clientY)
+    }
+
     function onPointerLeave() {
       activeCard = null
+      cardRx = 0
+      cardRy = 0
       canvasX = -999
       canvasY = -999
       if (!rafPending) {
@@ -72,10 +95,12 @@ export function CursorSpotlightOverlay() {
     }
 
     window.addEventListener('pointermove', onPointerMove, { passive: true })
+    window.addEventListener('pointerdown', onPointerDown, { passive: true })
     document.addEventListener('mouseleave', onPointerLeave)
 
     return () => {
       window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('mouseleave', onPointerLeave)
     }
   }, [])
@@ -278,6 +303,46 @@ export interface StatGlassItem {
   }
 }
 
+function AnimatedStatValue({ value }: { value: string | number }) {
+  const numeric = typeof value === 'number' ? value : null
+  const [display, setDisplay] = useState<number>(numeric ?? 0)
+  const prevRef = useRef<number>(numeric ?? 0)
+
+  useEffect(() => {
+    if (numeric === null) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      const raf = window.requestAnimationFrame(() => setDisplay(numeric))
+      return () => window.cancelAnimationFrame(raf)
+    }
+    const startVal = prevRef.current
+    const diff = numeric - startVal
+    if (diff === 0) return
+    const duration = 420
+    let startTime = 0
+    let rafId = 0
+
+    function step(ts: number) {
+      if (!startTime) startTime = ts
+      const t = Math.min(1, (ts - startTime) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      const current = Math.round(startVal + diff * eased)
+      setDisplay(current)
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(step)
+      } else {
+        prevRef.current = numeric as number
+      }
+    }
+
+    rafId = window.requestAnimationFrame(step)
+    return () => window.cancelAnimationFrame(rafId)
+  }, [numeric])
+
+  if (numeric === null) return <>{value}</>
+  return <>{display}</>
+}
+
 /**
  * StatGlassGrid — Separated interactive frosted-glass stat tiles replacing
  * flat divided summary rectangles. Renders hover pop-ups via a portal above
@@ -319,10 +384,21 @@ export function StatGlassGrid({
               className="relative"
               onMouseEnter={e => showTooltip(item, e.currentTarget)}
               onMouseLeave={() => setHovered(null)}
+              onClick={
+                !item.onClick && item.tooltip
+                  ? e => {
+                      if (hovered?.item.id === item.id) {
+                        setHovered(null)
+                      } else {
+                        showTooltip(item, e.currentTarget)
+                      }
+                    }
+                  : undefined
+              }
             >
               <InteractiveTag
                 {...(item.onClick ? { type: 'button' as const, onClick: item.onClick } : {})}
-                data-interactive={item.onClick ? true : undefined}
+                data-interactive={item.onClick || item.tooltip ? true : undefined}
                 className={cn(
                   'group w-full text-left glass-panel card-spotlight card-hover px-4 py-3.5 flex flex-col justify-between gap-2.5',
                   item.onClick && 'cursor-pointer',
@@ -339,7 +415,7 @@ export function StatGlassGrid({
 
                 <div className="flex items-baseline justify-between gap-2">
                   <span className={cn('text-2xl font-medium tabular-nums', item.tone ?? 'text-[#ededed]')}>
-                    {item.value}
+                    <AnimatedStatValue value={item.value} />
                   </span>
                   {item.sublabel && (
                     <span className="font-mono text-[10.5px] text-[#6e6e73] tabular-nums truncate">

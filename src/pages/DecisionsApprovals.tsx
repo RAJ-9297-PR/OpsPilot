@@ -375,7 +375,7 @@ export default function DecisionsApprovals() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-normal text-[#ededed] tracking-tight">
             Decisions <span className="text-[#6e6e73]">&amp; Approvals</span>
           </h1>
           <p className="text-xs text-[#6e6e73] mt-1">
@@ -407,8 +407,8 @@ export default function DecisionsApprovals() {
                   <span className="hidden sm:inline text-[#52525b]"> · ↑↓ navigate · Enter open · R refresh</span>
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="relative">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6e6e73]" />
                   <input
                     type="text"
@@ -419,13 +419,13 @@ export default function DecisionsApprovals() {
                       if (urlQuery) setSearchParams({}, { replace: true })
                     }}
                     placeholder="Search"
-                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] bg-[#232328] border border-white/[0.08] rounded-lg focus:outline-none focus:border-white/[0.24] w-48"
+                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] bg-[#232328] border border-white/[0.08] rounded-lg focus:outline-none focus:border-white/[0.24] w-full sm:w-48"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => void load()}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/[0.08] bg-[#232328] hover:border-white/[0.16] text-xs text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/[0.08] bg-[#232328] hover:border-white/[0.16] text-xs text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150 flex-shrink-0"
                 >
                   <RefreshCw size={13} strokeWidth={1.5} /> Refresh
                 </button>
@@ -457,9 +457,9 @@ export default function DecisionsApprovals() {
             </div>
           ) : (
             <div className="overflow-x-auto pb-1">
-              <div key={`${filter}-${q}`} className="min-w-[880px] space-y-2" role="table">
+              <div key={`${filter}-${q}`} className="min-w-[840px] space-y-2" role="table">
                 <div
-                  className="grid grid-cols-[175px_105px_85px_85px_minmax(170px,1fr)_120px_125px_24px] items-center gap-3 px-4 py-2 text-xs text-[#6e6e73]"
+                  className="grid grid-cols-[168px_100px_82px_82px_minmax(150px,1fr)_118px_120px_24px] items-center gap-3 px-4 py-1.5 text-xs text-[#6e6e73]"
                   role="row"
                 >
                   {['Case ID', 'Bottleneck', 'Severity', 'Confidence', 'Action', 'Status', 'Created'].map(h => (
@@ -482,7 +482,7 @@ export default function DecisionsApprovals() {
                       data-row-index={idx}
                       style={{ '--row-delay': `${Math.min(idx, 12) * 26}ms` } as React.CSSProperties}
                       className={cn(
-                        'glass-row glass-row-stagger card-spotlight grid grid-cols-[175px_105px_85px_85px_minmax(170px,1fr)_120px_125px_24px] items-center gap-3 px-4 py-3 cursor-pointer group text-sm',
+                        'glass-row glass-row-stagger card-spotlight grid grid-cols-[168px_100px_82px_82px_minmax(150px,1fr)_118px_120px_24px] items-center gap-3 px-4 py-2.5 cursor-pointer group text-sm',
                         isFocused && 'border-white/[0.28] bg-white/[0.06] ring-1 ring-white/[0.18]'
                       )}
                       onMouseEnter={() => setActiveIndex(idx)}

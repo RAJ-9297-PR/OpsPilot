@@ -480,7 +480,7 @@ export default function Settings() {
       {/* Header + Realistic CNC Gear Assembly */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
         <div className="md:col-span-7 flex flex-col justify-center">
-          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-normal text-[#ededed] tracking-tight">
             Settings <span className="text-[#6e6e73]">&amp; Health</span>
           </h1>
           <p className="text-xs text-[#9e9ea4] mt-1.5">

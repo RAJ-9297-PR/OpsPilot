@@ -174,7 +174,7 @@ export default function OutcomeMonitoring() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-normal text-[#ededed] tracking-tight">
             Outcome <span className="text-[#6e6e73]">Monitoring</span>
           </h1>
           <p className="text-xs text-[#6e6e73] mt-1">
@@ -388,9 +388,9 @@ export default function OutcomeMonitoring() {
             </div>
           ) : (
             <div className="overflow-x-auto pb-1">
-              <div className="min-w-[880px] space-y-2" role="table">
+              <div className="min-w-[840px] space-y-2" role="table">
                 <div
-                  className="grid grid-cols-[minmax(165px,1.2fr)_minmax(145px,1fr)_minmax(130px,1fr)_minmax(135px,1fr)_85px_100px_125px] items-center gap-3 px-4 py-2 text-xs text-[#6e6e73]"
+                  className="grid grid-cols-[minmax(160px,1.2fr)_minmax(140px,1fr)_minmax(125px,1fr)_minmax(130px,1fr)_80px_96px_120px] items-center gap-3 px-4 py-1.5 text-xs text-[#6e6e73]"
                   role="row"
                 >
                   {['Request & case', 'Shortage', 'Cycle time', 'Complaints', 'Targets met', 'Quality', 'Evaluated'].map(h => (
@@ -410,7 +410,7 @@ export default function OutcomeMonitoring() {
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => setSelectedOutcome(o)}
                     className={cn(
-                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[minmax(165px,1.2fr)_minmax(145px,1fr)_minmax(130px,1fr)_minmax(135px,1fr)_85px_100px_125px] items-center gap-3 px-4 py-3 cursor-pointer text-sm',
+                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[minmax(160px,1.2fr)_minmax(140px,1fr)_minmax(125px,1fr)_minmax(130px,1fr)_80px_96px_120px] items-center gap-3 px-4 py-2.5 cursor-pointer text-sm',
                       idx === activeIndex && 'border-white/[0.28] bg-white/[0.06] ring-1 ring-white/[0.18]'
                     )}
                   >

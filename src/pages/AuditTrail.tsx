@@ -129,7 +129,7 @@ export default function AuditTrail() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-normal text-[#ededed] tracking-tight">
             Audit <span className="text-[#6e6e73]">Trail</span>
           </h1>
           <p className="text-xs text-[#6e6e73] mt-1">
@@ -236,8 +236,8 @@ export default function AuditTrail() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial min-w-[140px]">
                   <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6e6e73]" />
                   <input
                     type="text"
@@ -248,7 +248,7 @@ export default function AuditTrail() {
                       if (urlQuery) setSearchParams({}, { replace: true })
                     }}
                     placeholder="Search"
-                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24] w-48"
+                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24] w-full sm:w-48"
                   />
                 </div>
 
@@ -294,9 +294,9 @@ export default function AuditTrail() {
             </div>
           ) : (
             <div className="overflow-x-auto pb-1">
-              <div key={`${eventFilter}-${q}`} className="min-w-[920px] space-y-2" role="table">
+              <div key={`${eventFilter}-${q}`} className="min-w-[890px] space-y-2" role="table">
                 <div
-                  className="grid grid-cols-[120px_190px_175px_105px_115px_95px_minmax(220px,1fr)] items-center gap-3 px-4 py-2 text-xs text-[#6e6e73]"
+                  className="grid grid-cols-[118px_185px_168px_98px_112px_92px_minmax(200px,1fr)] items-center gap-3 px-4 py-1.5 text-xs text-[#6e6e73]"
                   role="row"
                 >
                   {['Timestamp', 'Audit ID', 'Case ID', 'Execution', 'Event type', 'Status', 'Description'].map(h => (
@@ -316,7 +316,7 @@ export default function AuditTrail() {
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => setSelectedEntry(e)}
                     className={cn(
-                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[120px_190px_175px_105px_115px_95px_minmax(220px,1fr)] items-center gap-3 px-4 py-3 cursor-pointer text-sm',
+                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[118px_185px_168px_98px_112px_92px_minmax(200px,1fr)] items-center gap-3 px-4 py-2.5 cursor-pointer text-sm',
                       idx === activeIndex && 'border-white/[0.28] bg-white/[0.06] ring-1 ring-white/[0.18]'
                     )}
                   >
@@ -342,7 +342,7 @@ export default function AuditTrail() {
                         {e.event_status}
                       </span>
                     </span>
-                    <span className="text-[#9e9ea4] text-xs line-clamp-2" role="cell">
+                    <span className="text-[#9e9ea4] text-xs line-clamp-1" role="cell">
                       {e.description}
                     </span>
                   </div>

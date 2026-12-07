@@ -76,7 +76,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           <TopBar onOpenMobileMenu={() => setMobileOpen(true)} />
           <ScrollProgressBar targetId="main-content" />
           <main
-            className="flex-1 overflow-y-auto px-5 sm:px-6 pb-5 pt-1"
+            className="flex-1 overflow-y-auto px-3.5 sm:px-6 pb-6 pt-1"
             id="main-content"
             tabIndex={-1}
             aria-label="Page content"

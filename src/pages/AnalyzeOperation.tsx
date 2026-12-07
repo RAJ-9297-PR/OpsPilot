@@ -145,7 +145,7 @@ export default function AnalyzeOperation() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-normal text-[#ededed] tracking-tight">
             Analyze <span className="text-[#6e6e73]">Operation</span>
           </h1>
           <p className="text-xs text-[#6e6e73] mt-1">

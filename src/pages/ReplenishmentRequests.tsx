@@ -169,7 +169,7 @@ export default function ReplenishmentRequests() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-normal text-[#ededed] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-normal text-[#ededed] tracking-tight">
             Replenishment <span className="text-[#6e6e73]">Requests</span>
           </h1>
           <p className="text-xs text-[#6e6e73] mt-1">
@@ -360,8 +360,8 @@ export default function ReplenishmentRequests() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6e6e73]" />
                   <input
                     type="text"
@@ -372,13 +372,13 @@ export default function ReplenishmentRequests() {
                       if (urlQuery) setSearchParams({}, { replace: true })
                     }}
                     placeholder="Search"
-                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24] w-48"
+                    className="h-8 pl-8 pr-3 text-xs text-[#ededed] placeholder:text-[#6e6e73] rounded-lg border border-white/[0.08] bg-[#232328] focus:outline-none focus:border-white/[0.24] w-full sm:w-48"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => void reload()}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/[0.08] bg-[#232328] hover:border-white/[0.16] text-xs text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/[0.08] bg-[#232328] hover:border-white/[0.16] text-xs text-[#9e9ea4] hover:text-[#ededed] transition-colors duration-150 flex-shrink-0"
                 >
                   <RefreshCw size={13} strokeWidth={1.5} /> Refresh
                 </button>
@@ -408,9 +408,9 @@ export default function ReplenishmentRequests() {
             </div>
           ) : (
             <div className="overflow-x-auto pb-1">
-              <div key={`${filter}-${q}`} className="min-w-[980px] space-y-2" role="table">
+              <div key={`${filter}-${q}`} className="min-w-[940px] space-y-2" role="table">
                 <div
-                  className="grid grid-cols-[110px_170px_100px_70px_82px_125px_minmax(175px,1fr)_120px_92px] items-center gap-3 px-4 py-2 text-xs text-[#6e6e73]"
+                  className="grid grid-cols-[105px_168px_95px_70px_80px_122px_minmax(160px,1fr)_118px_88px] items-center gap-3 px-4 py-1.5 text-xs text-[#6e6e73]"
                   role="row"
                 >
                   {['Request ID', 'Case ID', 'Bottleneck', 'Shortage', 'Priority', 'Status', 'Note', 'Updated', 'Action'].map(h => (
@@ -430,7 +430,7 @@ export default function ReplenishmentRequests() {
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => openEditor(r)}
                     className={cn(
-                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[110px_170px_100px_70px_82px_125px_minmax(175px,1fr)_120px_92px] items-center gap-3 px-4 py-3 cursor-pointer text-sm',
+                      'glass-row glass-row-stagger card-spotlight grid grid-cols-[105px_168px_95px_70px_80px_122px_minmax(160px,1fr)_118px_88px] items-center gap-3 px-4 py-2.5 cursor-pointer text-sm',
                       idx === activeIndex && 'border-white/[0.28] bg-white/[0.06] ring-1 ring-white/[0.18]'
                     )}
                   >
@@ -456,7 +456,7 @@ export default function ReplenishmentRequests() {
                         {r.request_status}
                       </span>
                     </span>
-                    <span className="text-xs text-[#6e6e73] line-clamp-2" role="cell">
+                    <span className="text-xs text-[#6e6e73] line-clamp-1" role="cell">
                       {r.update_reason || r.recommended_action}
                     </span>
                     <span className="text-[#6e6e73] font-mono text-xs whitespace-nowrap tabular-nums" role="cell">
